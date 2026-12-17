@@ -7,6 +7,15 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.30.0] - 2026-12-17
+
+<https://github.com/xidus90/loomux/pull/182>
+
+### Added
+- Native loomux hooks for DeepSeek Harness sessions: the write barrier, post-edit checks and the stop gate steer the agent through the harness's own seams, with a per-session hook file and audit records in the session log.
+- The dsh host entry of the project installer writes `.loomux/dsh/hooks.json` with the project's hook commands.
+- `dsh-loomux-hooks`, an npm package that resolves hook definitions along configPath, `.loomux/dsh/hooks.json` and `.claude/settings.json`, maps hook exits and JSON onto harness decisions, and guards the dsh host's lower-case tool names.
+
 ## [1.29.4] - 2026-11-19
 
 <https://github.com/xidus90/loomux/pull/181>
