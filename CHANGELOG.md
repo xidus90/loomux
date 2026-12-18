@@ -7,6 +7,13 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.30.1] - 2026-12-18
+
+<https://github.com/xidus90/loomux/pull/205>
+
+### Changed
+- Update the MCP Go SDK to v1.9.0.
+
 ## [1.30.0] - 2026-12-17
 
 <https://github.com/xidus90/loomux/pull/182>
