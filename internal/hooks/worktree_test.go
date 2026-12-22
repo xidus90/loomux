@@ -48,6 +48,13 @@ func git(t *testing.T, dir string, argv ...string) {
 // filepath.EvalSymlinks expands 8.3 names, measured on 2026-09-18.
 func worktreeFixture(t *testing.T) (main string, worktree string) {
 	t.Helper()
+	return namedWorktreeFixture(t, "one")
+}
+
+// namedWorktreeFixture is worktreeFixture with the worktree's directory and
+// branch called name, for a test that needs the worktree at a given depth.
+func namedWorktreeFixture(t *testing.T, name string) (main string, worktree string) {
+	t.Helper()
 	main, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -57,8 +64,8 @@ func worktreeFixture(t *testing.T) (main string, worktree string) {
 	git(t, main, "add", "-A")
 	git(t, main, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first")
 
-	worktree = filepath.Join(main, ".worktrees", "one")
-	git(t, main, "worktree", "add", "-q", worktree, "-b", "one")
+	worktree = filepath.Join(main, ".worktrees", name)
+	git(t, main, "worktree", "add", "-q", worktree, "-b", name)
 	return main, worktree
 }
 
@@ -292,10 +299,13 @@ func TestBrokenConfigIsAFailure(t *testing.T) {
 // directory at is a property of the machine: 32762 characters here, measured
 // on 2026-09-18, and less on the GitHub runner, where a fixture sized for
 // 32762 failed to make its own target. longestDirPath measures it on the
-// machine the test runs on. The worktree lies 15 characters deeper than the
-// main checkout (`.worktrees/one`), so a configured path whose target in the
+// machine the test runs on. The worktree lies deeper than the main checkout by
+// the length of `/.worktrees/<name>`, so a configured path whose target in the
 // main checkout ends just short of that limit has a parent in the worktree
-// that ends past it. parentsPlainOrAbsent lets it through: `.tools` is absent
+// that ends past it. The name is long because just past the limit Windows can
+// answer Lstat with success for a directory nobody made (measured on
+// 2026-12-22: limit 32746, phantoms up to 32762), and link would take the
+// path for already there. parentsPlainOrAbsent lets it through: `.tools` is absent
 // in the worktree, and nothing below an absent component is looked at. The
 // MkdirAll of the parent is what fails.
 //
@@ -305,9 +315,9 @@ func TestBrokenConfigIsAFailure(t *testing.T) {
 func TestWorktreeLinkReportsAPathItCannotMakeRoomFor(t *testing.T) {
 	requireWindows(t)
 	limit := longestDirPath(t)
-	main, worktree := worktreeFixture(t)
+	main, worktree := namedWorktreeFixture(t, strings.Repeat("w", 40))
 	// The target ends 4 characters short of the limit; its parent in the
-	// worktree then ends 15 - len("/deep") - 4 = 6 past it.
+	// worktree then ends len("/.worktrees/") + 40 - len("/deep") - 4 = 43 past it.
 	targetLength := limit - 4
 	relative := ".tools"
 	for rest := targetLength - len(main) - len("/.tools/deep"); rest > 0; {
