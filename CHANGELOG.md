@@ -7,6 +7,13 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.30.2] - 2026-12-22
+
+<https://github.com/xidus90/loomux/pull/206>
+
+### Changed
+- Update indirect Go dependencies (`golang-jwt/jwt` v5.4.0, `x/mod` v0.43.0, `x/tools` v0.53.0) to their latest releases.
+
 ## [1.30.1] - 2026-12-18
 
 <https://github.com/xidus90/loomux/pull/205>
