@@ -137,6 +137,15 @@ jobs:
       matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).typescript) }}
       linux: ${{ needs.pick.outputs.linux }}
       windows: ${{ needs.pick.outputs.windows }}
+  vue:
+    needs: [pick, plan]
+    if: toJSON(fromJSON(needs.plan.outputs.matrix).vue.include) != '[]'
+    uses: ./.github/workflows/compat-run.yml
+    with:
+      stack: vue
+      matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).vue) }}
+      linux: ${{ needs.pick.outputs.linux }}
+      windows: ${{ needs.pick.outputs.windows }}
   html:
     needs: [pick, plan]
     if: toJSON(fromJSON(needs.plan.outputs.matrix).html.include) != '[]'
@@ -167,7 +176,7 @@ jobs:
   # The required check: green when the plan passed and no stack failed or
   # was cancelled; a skipped stack had nothing to run.
   compat:
-    needs: [plan, go, python, gdscript, csharp, cpp, rust, java, php, typescript, html, css, shell]
+    needs: [plan, go, python, gdscript, csharp, cpp, rust, java, php, typescript, html, css, vue, shell]
     if: always()
     runs-on: ubuntu-24.04
     steps:

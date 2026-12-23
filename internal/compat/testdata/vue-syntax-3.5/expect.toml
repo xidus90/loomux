@@ -1,0 +1,13 @@
+stacks = ["vue"]
+# What Vue 3.5 brought to a component: destructured props with defaults,
+# useTemplateRef, useId and onWatcherCleanup, a deferred Teleport and
+# data-allow-mismatch; :id alone is the shorthand of 3.4.
+edges = [
+  ["Dialog.vue", "imports", "CloseButton.vue"],
+  ["Dialog.vue", "references", "CloseButton.vue"],
+  ["Dialog.vue", "calls", "Dialog.vue#close"],
+  ["Dialog.vue", "references", "Dialog.vue#.dialog"],
+]
+
+[lanes]
+graph = "{loomux} check graph-fresh"

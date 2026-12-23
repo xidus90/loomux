@@ -1695,7 +1695,7 @@ func factsOf(stacks ...string) detect.Facts {
 	return f
 }
 
-// The carrier follows the rank go, python, gdscript, csharp, cpp, java, php, typescript, css, html, rust, shell, then byte order, not the
+// The carrier follows the rank go, python, gdscript, csharp, cpp, java, php, typescript, css, html, rust, vue, shell, then byte order, not the
 // walk: the jobs stay in byte order, and the carrier may stand later in it.
 func TestGraphCarrierFollowsTheRankNotTheWalk(t *testing.T) {
 	covered := func(c string) string { return "graph covered by graph/" + c }
@@ -1732,6 +1732,10 @@ func TestGraphCarrierFollowsTheRankNotTheWalk(t *testing.T) {
 			[][3]string{{"graph/project", "not-applicable", covered("typescript")}, {"graph/typescript", "", ""}}},
 		{"typescript beats css", "", []string{"css", "typescript"},
 			[][3]string{{"graph/css", "not-applicable", covered("typescript")}, {"graph/typescript", "", ""}}},
+		{"rust beats vue", "", []string{"rust", "vue"},
+			[][3]string{{"graph/rust", "", ""}, {"graph/vue", "not-applicable", covered("rust")}}},
+		{"vue beats shell", "", []string{"shell", "vue"},
+			[][3]string{{"graph/shell", "not-applicable", covered("vue")}, {"graph/vue", "", ""}}},
 		{"css beats html", "", []string{"css", "html"},
 			[][3]string{{"graph/css", "", ""}, {"graph/html", "not-applicable", covered("css")}}},
 		{"rust beats a stack without a rank that sorts before it", "[verify.project.graph]\ncommands = [\"b\"]\n", []string{"project", "rust"},

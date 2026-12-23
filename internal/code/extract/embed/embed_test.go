@@ -42,6 +42,15 @@ func TestPartsMintsIDsOnceAndPointsAtThem(t *testing.T) {
 	}
 }
 
+func TestCoveredAreTheLinesOfTheDefinitions(t *testing.T) {
+	got := Covered([]extract.Result{
+		{Nodes: []model.Node{{Span: "L2-L3"}, {Span: "L3-L3"}}}, {}, {Nodes: []model.Node{{Span: "L6-L6"}}},
+	})
+	if len(got) != 3 || !got[2] || !got[3] || !got[6] {
+		t.Errorf("Covered = %v, want lines 2, 3 and 6", got)
+	}
+}
+
 func TestPartsReportsAFailingPart(t *testing.T) {
 	broken := errors.New("broken")
 	_, err := Parts("p", "x", []Part{{Lang: "css", Spans: [][2]int{{0, 1}}}}, map[string]bool{}, func(string, string, string) (extract.Result, error) { return extract.Result{}, broken })

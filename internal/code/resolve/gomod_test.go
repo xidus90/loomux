@@ -155,6 +155,30 @@ func TestModulesFromReadsTSConfigAndJSConfig(t *testing.T) {
 	}
 }
 
+// create-vue and create-vite split the config: tsconfig.json only references
+// tsconfig.app.json, which holds the aliases. One without a tsconfig.json, or
+// beside one with aliases of its own, gives nothing.
+func TestModulesFromReadsAReferencedAppConfig(t *testing.T) {
+	const app = `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`
+	mods, err := resolve.ModulesFrom(map[string]string{
+		"web/tsconfig.json":      `{"files": [], "references": [{"path": "./tsconfig.app.json"}]}`,
+		"web/tsconfig.app.json":  app,
+		"own/tsconfig.json":      `{"compilerOptions": {"baseUrl": "."}}`,
+		"own/tsconfig.app.json":  app,
+		"bare/tsconfig.app.json": app,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []resolve.Module{
+		{Dir: "own", TS: &resolve.TSConfig{BaseURL: "."}},
+		{Dir: "web", TS: &resolve.TSConfig{Paths: map[string][]string{"@/*": {"./src/*"}}}},
+	}
+	if !reflect.DeepEqual(mods, want) {
+		t.Fatalf("got %s", dump(mods))
+	}
+}
+
 func TestModulesReadsATSConfigFromDisk(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte(`{"compilerOptions":{"baseUrl":"src"}}`), 0o644); err != nil {
@@ -189,7 +213,7 @@ func TestModulesSkipsAnUnreadableTSConfig(t *testing.T) {
 
 func TestModuleFile(t *testing.T) {
 	for rel, want := range map[string]bool{
-		"go.mod": true, "a/tsconfig.json": true, "jsconfig.json": true,
+		"go.mod": true, "a/tsconfig.json": true, "a/tsconfig.app.json": true, "jsconfig.json": true,
 		"tsconfig.base.json": false, "package.json": false, "a.go": false,
 	} {
 		if resolve.ModuleFile(rel) != want {

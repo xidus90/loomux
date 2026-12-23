@@ -45,7 +45,7 @@ type TSConfig struct {
 // ModuleFile says whether rel is a file Modules reads.
 func ModuleFile(rel string) bool {
 	switch path.Base(rel) {
-	case "go.mod", "Cargo.toml", "tsconfig.json", "jsconfig.json":
+	case "go.mod", "Cargo.toml", "tsconfig.json", "tsconfig.app.json", "jsconfig.json":
 		return true
 	}
 	return false
@@ -87,7 +87,9 @@ func Modules(root string, files []string) ([]Module, error) {
 // the disk. A path ModuleFile rejects is skipped.
 //
 // A jsconfig.json beside a tsconfig.json is skipped, as tsserver prefers the
-// tsconfig.json beside it. A config without paths and baseUrl aliases
+// tsconfig.json beside it. A tsconfig.json without aliases takes those of the
+// tsconfig.app.json beside it: create-vue and create-vite write a tsconfig.json
+// that only references the config of the sources. A config without paths and baseUrl aliases
 // nothing, and one that does not parse is skipped rather than failing the
 // build: unlike a go.mod, it is hand-written JSONC that tsc alone validates.
 //
@@ -120,7 +122,11 @@ func modulesFrom(bodies map[string]string, fsys fs.FS) ([]Module, error) {
 			}
 			fallthrough
 		case "tsconfig.json":
-			if ts, ok := tsConfig(bodies[rel]); ok {
+			ts, ok := tsConfig(bodies[rel])
+			if !ok {
+				ts, ok = tsConfig(bodies[path.Join(path.Dir(rel), "tsconfig.app.json")])
+			}
+			if ok {
 				out = append(out, Module{Dir: dir, TS: ts})
 			}
 		}

@@ -184,7 +184,9 @@ type Import struct {
 	// list renames too gets one more, without Alias, for its own name.
 	// In HTML, "script" is a <script src> and "stylesheet" a <link
 	// rel="stylesheet" href>, the path as written. CSS leaves it "";
-	// SCSS has "use", "forward" and "import" for its three at-rules.
+	// SCSS has "use", "forward" and "import" for its three at-rules. In
+	// Vue, "script" and "stylesheet" are the src of a <script> and a
+	// <style>; what the scripts import is their parts'.
 	// In a shell script, "source" is a sourced file and "run" a script it
 	// runs; a Path that starts with ScriptDir starts in the script's own
 	// directory.
@@ -258,7 +260,9 @@ type RawEdge struct {
 	// and the pages themselves.
 	// An HTML page hands over from its file node: "css.class" on a
 	// references edge for each class of a class attribute, "js.function"
-	// on a calls edge for the function an on* attribute calls. On an SCSS
+	// on a calls edge for the function an on* attribute calls. In a Vue
+	// component "css.class" is the same, and "component" marks a component
+	// tag on a references edge, <ns.X> with the Receiver ns. On an SCSS
 	// calls edge, "mixin" marks an @include and "function" a call in a
 	// value.
 	// Empty everywhere else.

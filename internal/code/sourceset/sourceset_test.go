@@ -61,7 +61,7 @@ func TestListTakesGoAndPythonFilesAndNothingElse(t *testing.T) {
 }
 
 func TestExtensionsIsACopy(t *testing.T) {
-	want := []string{".bash", ".c++", ".cc", ".cjs", ".cpp", ".cs", ".css", ".cts", ".cxx", ".gd", ".go", ".godot", ".h", ".h++", ".hh", ".hpp", ".htm", ".html", ".hxx", ".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".sh", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid"}
+	want := []string{".bash", ".c++", ".cc", ".cjs", ".cpp", ".cs", ".css", ".cts", ".cxx", ".gd", ".go", ".godot", ".h", ".h++", ".hh", ".hpp", ".htm", ".html", ".hxx", ".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".sh", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid", ".vue"}
 	first := sourceset.Extensions()
 	if !reflect.DeepEqual(first, want) {
 		t.Fatalf("Extensions() = %v, want %v", first, want)
@@ -165,7 +165,7 @@ func TestListTakesJavaScriptAndTypeScriptFiles(t *testing.T) {
 	root := tree(t, map[string]string{
 		"src/a.js": "x\n", "src/b.mjs": "x\n", "src/c.cjs": "x\n", "src/D.jsx": "x\n",
 		"src/e.ts": "x\n", "src/f.mts": "x\n", "src/g.cts": "x\n", "src/H.tsx": "x\n", "src/i.d.ts": "x\n",
-		"node_modules/p/index.js": "x\n", "dist/app.js": "x\n", "src/a.js.map": "x", "src/App.vue": "x", "A.JS": "x",
+		"node_modules/p/index.js": "x\n", "dist/app.js": "x\n", "src/a.js.map": "x", "A.JS": "x",
 		// A minified bundle is generated; min.js itself is a name like any.
 		"static/d3.min.js": "x\n", "static/x.min.mjs": "x\n", "static/y.min.cjs": "x\n", "src/min.js": "x\n",
 	})
@@ -176,6 +176,21 @@ func TestListTakesJavaScriptAndTypeScriptFiles(t *testing.T) {
 	}
 	want := []string{"src/D.jsx", "src/H.tsx", "src/a.js", "src/b.mjs", "src/c.cjs", "src/e.ts", "src/f.mts", "src/g.cts", "src/i.d.ts", "src/min.js"}
 	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// A Vue component is listed; one a tool installs or a build copies is not.
+func TestListTakesVueComponents(t *testing.T) {
+	root := tree(t, map[string]string{
+		"src/App.vue": "x\n", "A.VUE": "x", "a.vue.js.map": "x",
+		"node_modules/p/B.vue": "x\n", "dist/C.vue": "x\n",
+	})
+	got, err := sourceset.List(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"src/App.vue"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }

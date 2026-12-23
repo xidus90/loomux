@@ -1,5 +1,7 @@
 package detect
 
+import "slices"
+
 // A signal is a file that means something, plus what it means.
 //
 // Data rather than a chain of ifs: the table is what a reader of the spec
@@ -131,7 +133,12 @@ var signals = []signal{
 	{glob: "*.html", stacks: []string{"html"}},
 	{glob: "*.htm", stacks: []string{"html"}},
 	{path: "vue.config.js", stacks: []string{"vue", "typescript"}},
-	{glob: "*.vue", stacks: []string{"vue"}},
+	// A component lies in src/, a directory of the package and no project of
+	// its own, so the package.json is the signal and not the .vue file.
+	{path: "package.json", contains: `"vue"`, below: []string{".vue"}, nested: true, stacks: []string{"vue"}},
+	{path: "package.json", contains: `"nuxt"`, below: []string{".vue"}, nested: true, stacks: []string{"vue"}},
+	{path: "package.json", contains: `"vue-tsc"`, stacks: []string{"vue-tsc"}},
+	{path: "tsconfig.app.json", besides: "tsconfig.json", stacks: []string{"tsconfig-app"}},
 	{path: "svelte.config.js", stacks: []string{"svelte", "typescript"}},
 	{glob: "*.svelte", stacks: []string{"svelte"}},
 	{path: "astro.config.mjs", stacks: []string{"astro", "typescript"}},
@@ -175,7 +182,7 @@ var ambiguities = []ambiguity{
 	{
 		path:            "package.json",
 		unless:          "tsconfig.json",
-		unlessBelow:     ecmaExts,
+		unlessBelow:     slices.Concat(ecmaExts, []string{".vue"}),
 		unlessWorkspace: true,
 		note:            "package.json without tsconfig.json: a JavaScript project, or tooling for another language?",
 	},

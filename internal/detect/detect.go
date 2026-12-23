@@ -301,21 +301,18 @@ func matches(root fs.FS, area string, sig signal) bool {
 		return false
 	}
 	for _, name := range candidates(root, area, sig) {
-		// Only a matched file pays for the walk.
+		if sig.contains != "" {
+			body, err := fs.ReadFile(root, name)
+			if err != nil || !strings.Contains(string(body), sig.contains) {
+				continue
+			}
+		}
+		// Only a file that matched and holds its text pays for the walk.
 		stop := ""
 		if sig.nested {
 			stop = sig.path
 		}
-		if sig.below != nil && !holds(root, area, sig.below, stop) {
-			return false
-		}
-		if sig.contains == "" {
-			return true
-		}
-		body, err := fs.ReadFile(root, name)
-		if err == nil && strings.Contains(string(body), sig.contains) {
-			return true
-		}
+		return sig.below == nil || holds(root, area, sig.below, stop)
 	}
 	return false
 }

@@ -899,12 +899,15 @@ func TestScoutProbesWebSiteOncePerStack(t *testing.T) {
 		t.Fatal(err)
 	}
 	var entries []Entry
+	up := calm()
 	for _, e := range list {
 		if e.Runtime == "node" {
 			entries = append(entries, e)
+			for name, version := range e.Packages {
+				up[npmRegistry+name] = []string{version}
+			}
 		}
 	}
-	up := calm()
 	up[nodeSource] = []string{"27.0.0-alpha.0.1.0", "26.13.1", "24.22.3", "22.23.5"}
 	up["eol:node"] = []string{"22", "24", "26"}
 	var web []Finding

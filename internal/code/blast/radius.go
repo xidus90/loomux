@@ -318,7 +318,7 @@ func IsTestPath(p string) bool {
 		return strings.HasSuffix(p, "Test.php") || slices.ContainsFunc(dirs, func(s string) bool {
 			return strings.EqualFold(s, "test") || strings.EqualFold(s, "tests")
 		})
-	case ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx":
+	case ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue":
 		base := path.Base(p)
 		return strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") ||
 			underDir(p, "__tests__") || underDir(p, "test") || underDir(p, "tests")

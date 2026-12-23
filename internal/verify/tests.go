@@ -52,6 +52,11 @@ func HasTests(root string, patterns []string) bool {
 	return found
 }
 
+// foundAll says whether each of patterns is found from dir, one by one.
+func (env PlanEnv) foundAll(dir string, patterns []string) bool {
+	return !slices.ContainsFunc(patterns, func(p string) bool { return !env.found(dir, []string{p}) })
+}
+
 // found is HasTests in dir, and for what Node resolves from a directory
 // upwards also in each directory above it up to the root: a workspace
 // hoists its members' tools into the root's node_modules and declares their

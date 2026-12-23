@@ -83,7 +83,7 @@ func TestRunStatusAllStacks(t *testing.T) {
 		"project.godot":      "",
 		"CMakeLists.txt":     "cmake_minimum_required(VERSION 3.20)",
 		"tsconfig.json":      "{}",
-		"package.json":       "{}",
+		"package.json":       `{"devDependencies": {"vue": "3"}}`,
 		"App.vue":            "<template></template>",
 		"App.svelte":         "<script></script>",
 		"style.css":          "body {}",
