@@ -609,6 +609,44 @@ version = "26"
 fixture = "web-site"
 kinds = ["lint", "graph"]
 
+# Svelte runs on Node, on Svelte 5.63.0, the one major its upstream maintains:
+# svelte-check 4.8.2, eslint-plugin-svelte 3.24.1 on ESLint 10.17.0 with
+# typescript-eslint 8.77.0 and TypeScript 6.0.3, Vitest 5.1.2 on Vite 8.4.5
+# with @sveltejs/vite-plugin-svelte 7.4.0, all pinned in the lock. The syntax
+# entry follows Svelte and not Node, so the newest line alone runs it. The
+# packages key has the scout follow Svelte itself on the npm registry.
+
+[[entry]]
+stack = "svelte"
+runtime = "node"
+version = "22"
+fixture = "svelte-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { svelte = "5.63.0" }
+
+[[entry]]
+stack = "svelte"
+runtime = "node"
+version = "24"
+fixture = "svelte-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { svelte = "5.63.0" }
+
+[[entry]]
+stack = "svelte"
+runtime = "node"
+version = "26"
+fixture = "svelte-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { svelte = "5.63.0" }
+
+[[entry]]
+stack = "svelte"
+runtime = "node"
+version = "26"
+fixture = "svelte-syntax-5"
+kinds = ["graph"]
+
 # A syntax entry per Node line.
 
 [[entry]]

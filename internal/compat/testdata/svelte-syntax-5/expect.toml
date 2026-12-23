@@ -1,0 +1,18 @@
+stacks = ["svelte"]
+# What Svelte 5 brought up to 5.56: runes, snippets, {@render}, event
+# attributes and <script module> (5.0), {#each} without as (5.4), function
+# bindings (5.9), a class object (5.16), {@attach} (5.29), type parameters of
+# a snippet (5.30), a comment between attributes (5.53), {const} and {let}
+# (5.56).
+edges = [
+  ["Syntax.svelte", "imports", "Child.svelte"],
+  ["Syntax.svelte", "references", "Child.svelte"],
+  ["Syntax.svelte", "calls", "Child.svelte#label"],
+  ["Syntax.svelte", "calls", "Syntax.svelte#outline"],
+  ["Syntax.svelte", "calls", "Syntax.svelte#read"],
+  ["Syntax.svelte", "calls", "Syntax.svelte#write"],
+  ["Syntax.svelte", "references", "Syntax.svelte#.on"],
+]
+
+[lanes]
+graph = "{loomux} check graph-fresh"

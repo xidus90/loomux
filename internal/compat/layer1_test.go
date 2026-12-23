@@ -377,6 +377,37 @@ func TestTheJSSyntaxFixturesParseInFull(t *testing.T) {
 	}
 }
 
+// The grammar rejects some forms of svelte-syntax-5 (docs/en/support.md),
+// among them {#each} without as and a comment between attributes, which takes
+// the class behind it along; every other name the component uses arrives. A
+// grammar that learns them fails here, and the support page is to follow.
+func TestTheSvelte5GapsLeaveTheRestOfTheFile(t *testing.T) {
+	root := t.TempDir()
+	if err := CopyFixture("svelte-syntax-5", root); err != nil {
+		t.Fatal(err)
+	}
+	g, stats, err := query.Build(root, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.PerLanguage["svelte"].ParseErrors == 0 || stats.PerLanguage["typescript"].ParseErrors > 0 || stats.PerLanguage["css"].ParseErrors > 0 {
+		t.Errorf("parse errors %+v", stats.PerLanguage)
+	}
+	var got []string
+	for _, e := range g.Edges {
+		if e.Source == "Syntax.svelte" && e.Relation != model.RelationContains {
+			got = append(got, string(e.Relation)+" "+string(e.Target))
+		}
+	}
+	slices.Sort(got)
+	want := []string{"calls Child.svelte#label", "calls Syntax.svelte#bump", "calls Syntax.svelte#outline",
+		"calls Syntax.svelte#read", "calls Syntax.svelte#write", "imports Child.svelte", "references Child.svelte",
+		"references Syntax.svelte#.entry", "references Syntax.svelte#.line", "references Syntax.svelte#.on"}
+	if !slices.Equal(got, want) {
+		t.Errorf("edges %v, want %v", got, want)
+	}
+}
+
 func TestCopyFixtureRenamesTheModuleFile(t *testing.T) {
 	root := t.TempDir()
 	if err := CopyFixture("go-module", root); err != nil {

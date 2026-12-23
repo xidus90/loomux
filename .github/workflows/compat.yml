@@ -164,6 +164,15 @@ jobs:
       matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).css) }}
       linux: ${{ needs.pick.outputs.linux }}
       windows: ${{ needs.pick.outputs.windows }}
+  svelte:
+    needs: [pick, plan]
+    if: toJSON(fromJSON(needs.plan.outputs.matrix).svelte.include) != '[]'
+    uses: ./.github/workflows/compat-run.yml
+    with:
+      stack: svelte
+      matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).svelte) }}
+      linux: ${{ needs.pick.outputs.linux }}
+      windows: ${{ needs.pick.outputs.windows }}
   shell:
     needs: [pick, plan]
     if: toJSON(fromJSON(needs.plan.outputs.matrix).shell.include) != '[]'
@@ -176,7 +185,7 @@ jobs:
   # The required check: green when the plan passed and no stack failed or
   # was cancelled; a skipped stack had nothing to run.
   compat:
-    needs: [plan, go, python, gdscript, csharp, cpp, rust, java, php, typescript, html, css, vue, shell]
+    needs: [plan, go, python, gdscript, csharp, cpp, rust, java, php, typescript, html, css, vue, svelte, shell]
     if: always()
     runs-on: ubuntu-24.04
     steps:
