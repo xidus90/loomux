@@ -1,6 +1,7 @@
 package linecov
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path"
@@ -26,6 +27,9 @@ var foldCase = runtime.GOOS == "windows"
 // absPath is a seam: filepath.Abs only fails when the working directory is gone.
 var absPath = filepath.Abs
 
+// lstat is a seam: a test removes a directory between its visit and its listing.
+var lstat = os.Lstat
+
 // ScanTree walks root. A directory named .godot is left out at any depth: it
 // is Godot's import cache and where check godot-suite writes its glue, and no
 // tool's sources live there. A directory holding a .git entry is another checkout
@@ -47,6 +51,10 @@ func ScanTree(root string) (*Tree, error) {
 	}
 	t := &Tree{Root: abs, has: map[string]bool{}}
 	err = filepath.WalkDir(walk, func(p string, d fs.DirEntry, err error) error {
+		// A build or test running next to the walk removes its own directories.
+		if p != walk && errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil || p == walk {
 			return err
 		}
@@ -56,7 +64,7 @@ func ScanTree(root string) (*Tree, error) {
 			if d.Name() == ".git" || d.Name() == ".godot" {
 				return filepath.SkipDir
 			}
-			if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
+			if _, err := lstat(filepath.Join(p, ".git")); err == nil {
 				t.nested = append(t.nested, rel)
 				return filepath.SkipDir
 			}
