@@ -196,3 +196,30 @@ func TestScanTreeFailsWhenTheRootCannotBeMadeAbsolute(t *testing.T) {
 		t.Fatal("no error")
 	}
 }
+
+func TestScanTreeSkipsADirectoryThatVanishesDuringTheWalk(t *testing.T) {
+	root := t.TempDir()
+	gone := filepath.Join(root, "build", "gone")
+	if err := os.MkdirAll(gone, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "z.rs"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lstat = os.Lstat })
+	lstat = func(p string) (os.FileInfo, error) {
+		if filepath.Dir(p) == gone {
+			if err := os.Remove(gone); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return os.Lstat(p)
+	}
+	tree, err := ScanTree(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tree.Has("z.rs") {
+		t.Errorf("files after the vanished directory are missing: %v", tree.Files)
+	}
+}
