@@ -61,7 +61,7 @@ func TestListTakesGoAndPythonFilesAndNothingElse(t *testing.T) {
 }
 
 func TestExtensionsIsACopy(t *testing.T) {
-	want := []string{".bash", ".c++", ".cc", ".cjs", ".cpp", ".cs", ".css", ".cts", ".cxx", ".gd", ".go", ".godot", ".h", ".h++", ".hh", ".hpp", ".htm", ".html", ".hxx", ".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".sh", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid", ".vue"}
+	want := []string{".bash", ".c++", ".cc", ".cjs", ".cpp", ".cs", ".css", ".cts", ".cxx", ".gd", ".go", ".godot", ".h", ".h++", ".hh", ".hpp", ".htm", ".html", ".hxx", ".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".sh", ".svelte", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid", ".vue"}
 	first := sourceset.Extensions()
 	if !reflect.DeepEqual(first, want) {
 		t.Fatalf("Extensions() = %v, want %v", first, want)
@@ -165,7 +165,7 @@ func TestListTakesJavaScriptAndTypeScriptFiles(t *testing.T) {
 	root := tree(t, map[string]string{
 		"src/a.js": "x\n", "src/b.mjs": "x\n", "src/c.cjs": "x\n", "src/D.jsx": "x\n",
 		"src/e.ts": "x\n", "src/f.mts": "x\n", "src/g.cts": "x\n", "src/H.tsx": "x\n", "src/i.d.ts": "x\n",
-		"node_modules/p/index.js": "x\n", "dist/app.js": "x\n", "src/a.js.map": "x", "A.JS": "x",
+		"node_modules/p/index.js": "x\n", "dist/app.js": "x\n", "src/a.js.map": "x", "src/App.svelte": "x", "src/s.svelte.ts": "x\n", "A.JS": "x",
 		// A minified bundle is generated; min.js itself is a name like any.
 		"static/d3.min.js": "x\n", "static/x.min.mjs": "x\n", "static/y.min.cjs": "x\n", "src/min.js": "x\n",
 	})
@@ -174,7 +174,7 @@ func TestListTakesJavaScriptAndTypeScriptFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"src/D.jsx", "src/H.tsx", "src/a.js", "src/b.mjs", "src/c.cjs", "src/e.ts", "src/f.mts", "src/g.cts", "src/i.d.ts", "src/min.js"}
+	want := []string{"src/App.svelte", "src/D.jsx", "src/H.tsx", "src/a.js", "src/b.mjs", "src/c.cjs", "src/e.ts", "src/f.mts", "src/g.cts", "src/i.d.ts", "src/min.js", "src/s.svelte.ts"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

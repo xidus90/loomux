@@ -47,8 +47,8 @@ func Graph(files []extract.Result, mods []Module, extractor string) *model.Graph
 //
 // Each family (familyOf) is resolved against its own files alone: a Go call
 // never lands on a Python function of the same name, and a name defined once
-// per family is still unique within each; JavaScript and TypeScript import
-// each other and form one family. A Godot path alone may land on a file of
+// per family is still unique within each; JavaScript, TypeScript and Svelte
+// import each other and form one family. A Godot path alone may land on a file of
 // another language, by its path. A symbol of another family is reached only
 // over a bridge: a name some language offers under a namespace, looked up by
 // that namespace's rules once every family is resolved (bridge.go).
@@ -122,10 +122,11 @@ func GraphWith(files []extract.Result, mods []Module, extractor string) (*model.
 const schemaVersion = 3
 
 // familyOf is the group a language resolves in: languages that import each
-// other's files share one, every other language is its own.
+// other's files share one, a component that of its script, and every other
+// language is its own.
 func familyOf(lang string) string {
 	switch lang {
-	case "javascript", "typescript", "vue":
+	case "javascript", "typescript", "vue", "svelte":
 		return "ecmascript"
 	case "css", "scss":
 		return "stylesheet"
@@ -166,7 +167,7 @@ func languagesOf(files []extract.Result) []string {
 // those files alone: Go's here, Python's in resolvePython, Godot's in
 // resolveGDScript, C#'s in resolveCSharp, C++'s in resolveCPP, Java's in
 // resolveJava, PHP's in resolvePHP, Rust's in resolveRust, JavaScript's and
-// TypeScript's in resolveECMAScript with Vue's, HTML's in resolveHTML, CSS's
+// TypeScript's in resolveECMAScript with Vue's and Svelte's, HTML's in resolveHTML, CSS's
 // and SCSS's in resolveStylesheet, shell scripts' in resolveShell. Every index
 // holds its own family's files alone; paths is every file of the build, which
 // a Godot path, a page's link, a stylesheet's import and a script's path may

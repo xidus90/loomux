@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"path"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -10,13 +11,17 @@ import (
 )
 
 // component is the node a component tag names in its file, "" for none: what
-// the script declares or imports under the tag as written, in camelCase or in
-// PascalCase, the names Vue's compiler tries in this order for a <script
+// the script declares or imports under the tag as written and, in a .vue file
+// alone, in camelCase or in PascalCase, the names Vue's compiler tries in this order for a <script
 // setup>. The import counts as registered in an options component too, where
 // components: { MyBtn } repeats its name. A type is no component.
 func (x *esIndex) component(raw extract.RawEdge) model.NodeID {
-	camel := camelize(raw.Name)
-	for _, name := range []string{raw.Name, camel, capitalize(camel)} {
+	names := []string{raw.Name}
+	if path.Ext(raw.File) == ".vue" {
+		camel := camelize(raw.Name)
+		names = append(names, camel, capitalize(camel))
+	}
+	for _, name := range names {
 		id := x.target(raw.File, raw.Receiver, name)
 		if k := x.nodes[id].Kind; id != "" && k != "interface" && k != "type" {
 			return id
