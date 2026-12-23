@@ -1,0 +1,11 @@
+stacks = ["shell"]
+edges = [
+  ["syntax.sh", "imports", "lib.sh"],
+  ["syntax.sh#now", "calls", "lib.sh#stamp"],
+  ["syntax.sh#ask", "calls", "lib.sh#answer"],
+  ["syntax.sh#nested", "calls", "lib.sh#stamp"],
+  ["syntax.sh#nested", "calls", "syntax.sh#after"],
+]
+
+[lanes]
+graph = "{loomux} check graph-fresh"

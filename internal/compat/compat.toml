@@ -593,6 +593,24 @@ version = "26"
 fixture = "js-syntax-26"
 kinds = ["graph"]
 
+# A Bash version is a release of GNU Bash; GNU patches the newest one alone,
+# so the list holds that one. The suite needs a form the version brought, so
+# it proves which bash ran. shellcheck and bats come from CI's setup.
+
+[[entry]]
+stack = "shell"
+runtime = "bash"
+version = "5.3"
+fixture = "shell-bats"
+kinds = ["lint", "test", "graph"]
+
+[[entry]]
+stack = "shell"
+runtime = "bash"
+version = "5.3"
+fixture = "bash-syntax-5.3"
+kinds = ["graph"]
+
 # Files that are neither an entry nor a fixture but decide what an entry
 # proves. A change to one of paths (not to an except) runs the entries the
 # rule selects: all, those of some stacks, or those with some addons.

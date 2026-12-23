@@ -64,12 +64,13 @@ func IssueTitle(f Finding) string {
 // and "11.0.0-rc.2", a C++ standard ISO has yet to publish "26-draft" (see
 // cppReleases), a Java feature release with early-access builds only
 // "28-ea", as actions/setup-java takes it, PHP "8.6.0RC5", and the alpha of
-// a Node line "27.0.0-alpha.0.0.0", which leads to the line, the major alone.
+// a Node line "27.0.0-alpha.0.0.0", which leads to the line, the major alone,
+// and Bash "5.4-alpha", the one without a number.
 // The Node form comes first: the general one would read it as 27.0.
 // Compiled on first use: package start has an allocation budget (cmd/loomux
 // start_test.go).
 var preRe = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^(\d+)(?:\.0\.0-(alpha)\.(\d+)(?:\.\d+)*|\.(\d+)(?:\.\d+)?-?(dev|a|alpha|b|beta|preview|rc|RC)\.?(\d+)|-draft|-ea)$`)
+	return regexp.MustCompile(`^(\d+)(?:\.0\.0-(alpha)\.(\d+)(?:\.\d+)*|\.(\d+)(?:\.\d+)?-?(dev|a|alpha|b|beta|preview|rc|RC)\.?(\d+)|\.(\d+)-(alpha|beta)|-draft|-ea)$`)
 })
 
 // parsePre reads the version a pre-release leads to, major.minor or, for a
@@ -81,10 +82,11 @@ func parsePre(s string) ([]int, bool) {
 		return nil, false
 	}
 	major, _ := strconv.Atoi(m[1]) // digits only, see parseVer
-	if m[4] == "" {
+	digits := cmp.Or(m[4], m[7])
+	if digits == "" {
 		return []int{major}, true
 	}
-	minor, _ := strconv.Atoi(m[4])
+	minor, _ := strconv.Atoi(digits)
 	return []int{major, minor}, true
 }
 
@@ -101,7 +103,7 @@ func versionString(v []int) string {
 // beta (or preview) before rc, then by number. s must parse with parsePre.
 func preOrder(s string) []int {
 	m := preRe().FindStringSubmatch(s)
-	stage := map[string]int{"dev": 0, "a": 1, "alpha": 1, "b": 2, "beta": 2, "preview": 2, "rc": 3, "RC": 3}[cmp.Or(m[2], m[5])]
+	stage := map[string]int{"dev": 0, "a": 1, "alpha": 1, "b": 2, "beta": 2, "preview": 2, "rc": 3, "RC": 3}[cmp.Or(m[2], m[5], m[8])]
 	n, _ := strconv.Atoi(cmp.Or(m[3], m[6]))
 	return []int{stage, n}
 }
@@ -129,6 +131,8 @@ const (
 	// pre-release of the next stable; HTTPUpstream reads both for rustSource.
 	rustSource     = "https://static.rust-lang.org/dist/channel-rust-stable.toml"
 	rustBetaSource = "https://static.rust-lang.org/dist/channel-rust-beta.toml"
+	// The directory of Bash's source archives, pre-releases among them.
+	bashSource = "https://ftp.gnu.org/gnu/bash/"
 	// eolSource covers go, python, godot, dotnet and php under those names,
 	// java and node under eolProducts; python.org and Godot publish no machine-readable
 	// end of support of their own.
@@ -148,7 +152,7 @@ const cppSource = "iso:cpp"
 // entries go into the list by hand.
 var cppReleases = []Release{{"17", false}, {"20", false}, {"23", false}, {"26-draft", true}}
 
-var runtimeSources = map[string]string{"godot": godotSource, "python": pythonSource, "go": goSource, "dotnet": dotnetSource, "cpp": cppSource, "java": adoptiumSource, "php": phpSource, "node": nodeSource, "rust": rustSource}
+var runtimeSources = map[string]string{"godot": godotSource, "python": pythonSource, "go": goSource, "dotnet": dotnetSource, "cpp": cppSource, "java": adoptiumSource, "php": phpSource, "node": nodeSource, "rust": rustSource, "bash": bashSource}
 
 // eolProducts are the endoflife.date products of runtimes it names
 // otherwise: the list's Java is Eclipse Temurin.
@@ -371,6 +375,9 @@ func scoutEOL(entries []Entry, up Upstream) ([]Finding, error) {
 	// ISO withdraws no standard in a form a program reads; a C++ version
 	// leaves the list by hand.
 	delete(versions, "cpp")
+	// GNU names no end of support and patches the newest Bash alone: the
+	// finding of a new release is the one that ends the listed version's.
+	delete(versions, "bash")
 	var out []Finding
 	for _, runtime := range slices.Sorted(maps.Keys(versions)) {
 		eol, err := up.EOL(runtime)
@@ -786,6 +793,13 @@ func parseReleases(source string, body []byte) ([]Release, error) {
 		}
 		_, plain := parseVer(fields[0])
 		out = append(out, Release{fields[0], !plain})
+	case source == bashSource:
+		// An index page: bash-5.3.tar.gz, bash-5.3-rc1.tar.gz. Archives with
+		// patches applied (bash-5.2.37.tar.gz) and manuals are passed over.
+		re := regexp.MustCompile(`href="bash-(\d+\.\d+(-(?:alpha|beta|rc)\d*)?)\.tar\.gz"`)
+		for _, m := range re.FindAllSubmatch(body, -1) {
+			out = append(out, Release{string(m[1]), len(m[2]) > 0})
+		}
 	case source == nodeSource:
 		var rs []struct {
 			Version string `json:"version"`

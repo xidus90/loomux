@@ -53,6 +53,9 @@ func TestDescribeInstallsThePreRelease(t *testing.T) {
 		// rustup knows the beta by its channel, not by the version it leads to.
 		{"rust", "1.101", "1.101.0-beta.2", "beta"},
 		{"rust", "1.100", "", "1.100"},
+		// Bash's archives are named by the pre-release as it stands.
+		{"bash", "5.4", "5.4-beta", "5.4-beta"},
+		{"bash", "5.3", "", "5.3"},
 	} {
 		d, err := DescribeEntry(Entry{Runtime: c.runtime, Version: c.version, Pre: c.pre})
 		if err != nil || d.Install != c.want {
