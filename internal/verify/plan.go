@@ -270,11 +270,11 @@ func Plan(eff Effective, req Request, env PlanEnv) ([]Job, error) {
 // highest first: the first of them with a graph command carries it. A stack
 // outside the list ranks after all of them, and among those the byte order
 // decides.
-var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust", "vue", "shell"}
+var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust", "vue", "svelte", "shell"}
 
 // nodeStacks are the stacks an npm project checks with the same tools, in the
 // order in which they take a lane they share.
-var nodeStacks = []string{"vue", "typescript"}
+var nodeStacks = []string{"vue", "svelte", "typescript"}
 
 // nodeNote says why a Node stack's lane stands aside in an area it shares
 // with another, "" when it runs. ESLint, the test runner and its coverage take
@@ -293,10 +293,14 @@ func nodeNote(eff Effective, req Request, env PlanEnv, kind, stack, area string)
 	beside := slices.DeleteFunc(slices.Clone(nodeStacks), func(s string) bool { return !slices.Contains(eff.Areas[s], area) })
 	owner := beside[0]
 	if kind == "types" {
-		if owner == "typescript" || stack != "typescript" || !hasCommand(eff, req, owner, area, kind) ||
-			!env.foundAll(filepath.Join(env.Root, area), eff.Lanes(owner, area)[kind].Lane.WhenFound) {
+		i := slices.IndexFunc(beside, func(s string) bool {
+			return s != "typescript" && hasCommand(eff, req, s, area, kind) &&
+				env.foundAll(filepath.Join(env.Root, area), eff.Lanes(s, area)[kind].Lane.WhenFound)
+		})
+		if stack != "typescript" || i < 0 {
 			return ""
 		}
+		owner = beside[i]
 	} else {
 		group := []string{kind}
 		if kind != "lint" {
@@ -352,7 +356,7 @@ func EditsRules(file string) bool {
 // IsSource says whether the rules read a file as a source: the extractors'
 // extensions, matched exactly as they match them, so A.GD is none.
 func IsSource(rel string) bool {
-	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".vue", ".rs", ".sh", ".bash"}, filepath.Ext(rel))
+	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".vue", ".svelte", ".rs", ".sh", ".bash"}, filepath.Ext(rel))
 }
 
 // rootCarrier is the stack whose job of a root kind a check plans: the

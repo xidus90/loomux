@@ -509,6 +509,34 @@ func TestJestIsDetected(t *testing.T) {
 	}
 }
 
+// Svelte's area is its project's: the package.json above the components, or
+// svelte.config.js, and never the directory a component lies in. A nested
+// package is a project of its own.
+func TestSvelteIsDetectedAtItsProject(t *testing.T) {
+	pkg, src := &fstest.MapFile{Data: []byte("{}")}, &fstest.MapFile{Data: []byte("\n")}
+	for name, c := range map[string]struct {
+		tree fstest.MapFS
+		want []string
+	}{
+		"package.json":     {fstest.MapFS{"package.json": pkg, "src/App.svelte": src, "src/lib/B.svelte": src}, []string{"."}},
+		"svelte.config.js": {fstest.MapFS{"svelte.config.js": src, "src/App.svelte": src}, []string{"."}},
+		"nested":           {fstest.MapFS{"package.json": pkg, "web/package.json": pkg, "web/src/App.svelte": src}, []string{"web"}},
+		"installed":        {fstest.MapFS{"package.json": pkg, "node_modules/x/X.svelte": src}, nil},
+		"no project":       {fstest.MapFS{"src/App.svelte": src}, nil},
+	} {
+		if got := Detect(c.tree).Areas["svelte"]; !slices.Equal(got, c.want) {
+			t.Errorf("%s: areas %v, want %v", name, got, c.want)
+		}
+	}
+	if facts := Detect(fstest.MapFS{"package.json": pkg, "src/App.svelte": src}); len(facts.Ambiguous) != 0 {
+		t.Errorf("a package of components asks %v", facts.Ambiguous)
+	}
+	vite := Detect(fstest.MapFS{"package.json": pkg, "tsconfig.json": pkg, "tsconfig.app.json": pkg, "src/App.svelte": src})
+	if want := []string{"svelte", "tsconfig-app", "typescript"}; !slices.Equal(vite.Stacks, want) {
+		t.Errorf("create-vite: %v, want %v", vite.Stacks, want)
+	}
+}
+
 // A tooling package.json brings tooling configuration in JavaScript; that is
 // no source, and the question stays.
 func TestToolingConfigurationIsNoSource(t *testing.T) {
