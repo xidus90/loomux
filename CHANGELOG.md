@@ -7,6 +7,13 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.30.3] - 2026-12-23
+
+<https://github.com/xidus90/loomux/pull/214>
+
+### Changed
+- Updated golang.org/x/sys, golang.org/x/term and golang.org/x/text to their latest releases.
+
 ## [1.30.2] - 2026-12-22
 
 <https://github.com/xidus90/loomux/pull/206>
