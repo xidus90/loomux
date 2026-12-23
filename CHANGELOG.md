@@ -7,6 +7,13 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.30.4] - 2026-12-23
+
+<https://github.com/xidus90/loomux/pull/235>
+
+### Fixed
+- `check linecov` no longer fails when a directory below the root disappears while it reads the tree, for example because another build or test runs at the same time.
+
 ## [1.30.3] - 2026-12-23
 
 <https://github.com/xidus90/loomux/pull/214>
