@@ -13,8 +13,8 @@ sources:
   - id: suche-und-profile
     resource: brain://project/loomux/docs/wiki/topics/suche-und-profile.md
     doc_id: 01M3534TGBT5D7K9XM7A1TM09Z
-    content_hash: "sha256:623d2e52ff9ba38f1201321b5e82df33c52a0c7e510ee50006d8a1b809cc9973"
-    revision: 73
+    content_hash: "sha256:1671e3e40c38885eb4fe1c7ecd4a39da4bb692435e496f3f60a2225e236bb6a8"
+    revision: 74
 ---
 
 **Entwurf.** Ergebnis einer Recherche vom 24. August 2026, noch nicht geprüft.

@@ -9,13 +9,13 @@ sources:
   - id: architektur
     resource: brain://project/loomux/docs/de/architecture.md
     doc_id: 01M47W91R5WKHDNYTXW8ZXTCSW
-    content_hash: "sha256:70612a3be33cedafe25245fa8d4d5ac4e50bbfd995e2808bf21b58321b285865"
-    revision: 10
+    content_hash: "sha256:a07cf103044e6585079eacd43b1870cd21545348b0bd58760842b1206310bbdc"
+    revision: 11
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:14491f4bc5a190adce3aca779b1c25bdb98f5e18e108775eb8cb46c2c76999e4"
-    revision: 58
+    content_hash: "sha256:4cef76b39a6dfc68f4930eb928cd8f63c0a5e22bb458db378937a3b579e3f51f"
+    revision: 59
 ---
 
 ## Das Bundle

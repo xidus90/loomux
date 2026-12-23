@@ -4,6 +4,47 @@
 > was sich geändert hat und aus welcher Quelle. Neueste zuerst, je Tag eine
 > Überschrift (OKF §9); `loomux approve` schreibt seine Zeilen genauso.
 
+## 2026-12-23
+
+- 2026-12-23 — Quellen neu gepinnt (`loomux wiki repin`):
+  `docs/de/cli-reference.md` (`graph build` liest Vue, Svelte,
+  Shell-Skripte und SQL; Testpfade, Parsefehler, Exit-Codes, Saaten von
+  `blast`, `dev compat`), `docs/de/architecture.md` (die Pakete
+  `extract/vue`, `extract/svelte`, `extract/embed`, `extract/shell` und
+  `extract/sql`), `docs/de/configuration.md` und `docs/de/hooks.md` (Lanes
+  von Vue, Svelte, Shell und SQL, geteilte Lanes neben `typescript`, Rang der
+  Graph-Lane). Die zitierenden Seiten ganz gegen den neuen Text gelesen:
+  `entities/brain-daemon.md`, `entities/okf.md`, `entities/qmd.md`,
+  `syntheses/modelladapter-ueber-die-cli.md`,
+  `topics/brain-maintenance.md`,
+  `topics/datenmodell-und-bereiche.md`, `topics/datenschutz-und-kanaele.md`,
+  `topics/scheiben-und-abnahme.md`, `topics/schreibschranke.md`,
+  `topics/suche-und-profile.md` und `topics/wiki-schicht.md` bleiben
+  unverändert, `topics/code-graph.md` und
+  `topics/architektur-grundsaetze.md` sind unten angepasst; ebenso gelesen und
+  unverändert die Synthesen
+  `syntheses/gegenpruefung-vor-jeder-designempfehlung.md`,
+  `syntheses/graph-hinweis-im-waechter.md` und
+  `syntheses/warum-fast-die-vorgabe-bleibt.md`, die diese Seiten zitieren.
+- 2026-12-23 — `topics/code-graph.md`: Vue und Svelte in der Familie von
+  JavaScript und TypeScript, mit Komponenten-Tags, Ereignissen und Klassen
+  des Templates und Skripten und Stilen als eingebetteten Teilen; Aliase aus
+  einer `tsconfig.app.json`; Shell-Skripte mit `source`, ausgeführten
+  Skripten und dem eigenen Verzeichnis des Skripts; SQL mit eigenem Scanner
+  für die Definitionen und der Grammatik je Abfrage; dazu Rang und Testpfade
+  der Prüfart `graph`, die Saaten ohne Testsignal und die Lücken der vier.
+  Quelle: Code von loomux (`internal/code/extract/vue`,
+  `internal/code/extract/svelte`, `internal/code/extract/embed`,
+  `internal/code/extract/shell`, `internal/code/extract/sql`,
+  `internal/code/resolve/vue.go`, `internal/code/resolve/shell.go`,
+  `internal/code/resolve/sql.go`, `internal/code/blast/radius.go`,
+  `internal/verify/plan.go`) und `docs/de/support.md`.
+- 2026-12-23 — `topics/architektur-grundsaetze.md`: „Kein grünes Tor ohne
+  Arbeit“ sagt jetzt, wann eine Lane, die nicht laufen kann, rot ist und wann
+  neutral; bisher stand dort, sie sei immer rot und nenne den
+  Installationsbefehl. Quelle: `docs/de/configuration.md` (Zustände und
+  Urteil), `internal/verify/run.go`, `internal/verify/report.go`.
+
 ## 2026-11-18
 
 - 2026-11-18 — `topics/code-graph.md`: der Godot-Absatz nennt die

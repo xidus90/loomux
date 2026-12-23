@@ -214,13 +214,13 @@ relative to its area):
 | Python | `.py` | `uvx ruff check . --output-format=concise` | `uv run --with mypy mypy --no-error-summary --no-pretty --exclude-gitignore .`; instead `uv run pyright` where `pyrightconfig.json` or `[tool.pyright]` exists, `uv run mypy --no-error-summary --no-pretty` where mypy is configured |
 | GDScript | `.gd` | `uvx --python <3.15 --with setuptools<81 --from gdtoolkit gdlint {file}` | — |
 | C / C++ | `.c`, `.h`, `.cc`, `.cpp`, `.cxx`, `.hpp` | `clang-format --dry-run --Werror {file}` | `cmake --build build --parallel` |
-| TypeScript / JavaScript | `.ts`, `.tsx`, `.js`, `.jsx` | `npx eslint --cache {file}`; instead `npx biome check {file}` where `biome.json` exists | `npx tsc --noEmit` |
-| Vue | `.vue` | — | `npx vue-tsc --noEmit` |
-| Svelte | `.svelte` | — | `npx svelte-check` |
+| TypeScript / JavaScript | `.ts`, `.tsx`, `.js`, `.jsx` | `npx eslint --cache {file}`; instead `npx biome check {file}` where `biome.json` exists | `npx tsc --noEmit`; instead `npx vue-tsc --noEmit` where `package.json` names `vue-tsc` |
+| Vue | `.vue` | `npx eslint --cache {file}`; instead `npx biome check {file}` where `biome.json` exists | `npx vue-tsc --noEmit`; instead `npx vue-tsc --build` where `tsconfig.app.json` exists |
+| Svelte | `.svelte` | `npx eslint --cache {file}`; instead `npx biome check {file}` where `biome.json` exists | `npx svelte-check`; with `--tsconfig ./tsconfig.app.json` where that file lies beside `tsconfig.json` |
 | CSS | `.css`, `.scss`, `.sass`, `.less` | stylelint on `{file}`, the project's own or 18.0.0 through `npx --yes`; without the project's configuration with loomux's default, stylelint-config-standard-scss, and for `.sass` and `.less` none ([Configuration](configuration.md#placeholders)) | — |
 | HTML | `.html`, `.htm` | html-validate on `{file}` with `--preset standard`, the project's own or 11.21.1 through `npx --yes`; instead htmlhint (the project's own or 1.9.2) where `.htmlhintrc` exists | — |
-| Shell | `.sh`, `.bash`, `.zsh` | `shellcheck {file}` | — |
-| SQL | `.sql` | `sqlfluff lint {file}` | — |
+| Shell | `.sh`, `.bash`, `.zsh` | `shellcheck -x -P SCRIPTDIR {file}` | — |
+| SQL | `.sql` | `uvx sqlfluff lint {file}`, where a sqlfluff configuration names a dialect | — |
 | Rust | `.rs` | `cargo fmt --check -- {file}` (checks the whole crate or workspace, not only `{file}`) | `cargo check --workspace --all-targets` |
 | Wiki | `.md` inside the bundle | the check of `loomux lint <file>`, inside the hook's own process | — |
 | — | `.md` outside the bundle; `.txt`, `.json`, `.yaml`, `.yml`, `.toml`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.import`, `.lock` | none; the hook exits 0 at once | |
