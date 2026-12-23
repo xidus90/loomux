@@ -1,0 +1,102 @@
+stacks = ["svelte", "typescript"]
+# App renders Counter, whose module script exports label, and hands it bump
+# from a .svelte.ts module; its class reaches its own style.
+edges = [
+  ["src/App.svelte", "imports", "src/lib/Counter.svelte"],
+  ["src/App.svelte", "references", "src/lib/Counter.svelte"],
+  ["src/App.svelte", "calls", "src/lib/Counter.svelte#label"],
+  ["src/App.svelte", "calls", "src/clicks.svelte.ts#bump"],
+  ["src/App.svelte", "references", "src/App.svelte#.wide"],
+  ["test/app.test.ts", "imports", "src/App.svelte"],
+  ["test/app.test.ts", "calls", "src/clicks.svelte.ts#bump"],
+]
+
+# The project is a typescript stack too; svelte's lanes run for both.
+[lanes]
+lint = "npx eslint ."
+types = "npx svelte-check"
+test = "npx vitest run --coverage --coverage.reporter=lcov"
+coverage = "{loomux} check linecov --report coverage/lcov.info"
+graph = "{loomux} check graph-fresh"
+
+# Each break leaves the other kinds green, and all but the test's lie in a
+# component, so a tool that reads the .ts files alone would miss them. The
+# lint break is an {@html}, the types break hands a string to a number in the
+# template, the coverage break adds a function no test calls.
+[[break]]
+kind = "lint"
+file = "src/App.svelte"
+content = '''
+<script lang="ts">
+  import { bump, clicks } from "./clicks.svelte.ts";
+  import Counter, { label } from "./lib/Counter.svelte";
+</script>
+
+<main class="wide">
+  <Counter onclick={bump}>{@html label(clicks.count)}</Counter>
+</main>
+
+<style>
+  .wide {
+    width: 100%;
+  }
+</style>
+'''
+
+[[break]]
+kind = "types"
+file = "src/App.svelte"
+content = '''
+<script lang="ts">
+  import { bump, clicks } from "./clicks.svelte.ts";
+  import Counter, { label } from "./lib/Counter.svelte";
+</script>
+
+<main class="wide">
+  <Counter onclick={bump}>{label(String(clicks.count))}</Counter>
+</main>
+
+<style>
+  .wide {
+    width: 100%;
+  }
+</style>
+'''
+
+[[break]]
+kind = "test"
+file = "test/app.test.ts"
+content = '''
+import { render } from "svelte/server";
+import { expect, it } from "vitest";
+import App from "../src/App.svelte";
+import { bump } from "../src/clicks.svelte.ts";
+
+it("renders the clicks", () => {
+  bump();
+  expect(render(App).body).toContain("2 clicks");
+});
+'''
+
+[[break]]
+kind = "coverage"
+file = "src/lib/Counter.svelte"
+content = '''
+<script module lang="ts">
+  export function label(count: number): string {
+    return `${count} clicks`;
+  }
+
+  export function untested(): number {
+    return 3;
+  }
+</script>
+
+<script lang="ts">
+  import type { Snippet } from "svelte";
+
+  let { onclick, children }: { onclick: () => void; children: Snippet } = $props();
+</script>
+
+<button {onclick}>{@render children()}</button>
+'''
