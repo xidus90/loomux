@@ -28,8 +28,12 @@
  * - hookSpecificOutput.additionalContext becomes context verbatim at
  *   SessionStart, PostToolUse and SubagentStart; the caller prepends it. It
  *   must be a non-empty string.
- * - SubagentStop decides nothing at all, and so does every seam at exit 1, on
- *   a timeout and on a spawn failure: an internal error never locks.
+ * - PreCompact and FileChanged report what is already under way, so nothing
+ *   can be blocked there: the trimmed plain stdout of a clean run steers the
+ *   agent, and exit 2 decides nothing.
+ * - SubagentStop and the other observing seams decide nothing at all, and so
+ *   does every seam at exit 1, on a timeout and on a spawn failure: an
+ *   internal error never locks.
  */
 
 /** The seam names the plugin registers, each mapped to the Claude hook event whose dialect it answers. */
@@ -40,7 +44,22 @@ export const SEAM_EVENTS = Object.freeze({
   stop: 'Stop',
   subagentStart: 'SubagentStart',
   subagentStop: 'SubagentStop',
+  sessionEnd: 'SessionEnd',
+  postToolUseFailure: 'PostToolUseFailure',
+  preCompact: 'PreCompact',
+  postCompact: 'PostCompact',
+  cwdChanged: 'CwdChanged',
+  teammateIdle: 'TeammateIdle',
+  instructionsLoaded: 'InstructionsLoaded',
+  fileChanged: 'FileChanged',
+  directoryAdded: 'DirectoryAdded',
 })
+
+/** The seams that decide by the tables below; every other one only observes. */
+const DECIDING_SEAMS = new Set(['sessionStart', 'preToolUse', 'postToolUse', 'stop', 'subagentStart'])
+
+/** The observing seams whose plain stdout steers the agent. */
+const STDOUT_SEAMS = new Set(['preCompact', 'fileChanged'])
 
 /** The kind a blocking failure (exit 2) or a top-level block takes per seam; the context seams have none. */
 const NEGATIVE = { preToolUse: 'deny', postToolUse: 'block', stop: 'steer' }
@@ -88,13 +107,15 @@ function parse(stdout) {
  * @returns {{ kind: 'none'|'deny'|'ask'|'block'|'steer'|'context', reason?: string, context?: string }}
  */
 export function decide(seam, result) {
-  // A seam the machine does not know decides nothing; the own-property test
-  // keeps Object.prototype members (valueOf, constructor) out of the lookup.
-  // SubagentStop is known and its decisions are ignored by the protocol: it
-  // never blocks.
-  if (!Object.hasOwn(SEAM_EVENTS, seam) || seam === 'subagentStop') return { kind: 'none' }
-  const event = SEAM_EVENTS[seam]
+  // A seam the machine does not know decides nothing.
+  // The observing seams are known and their decisions are ignored.
   const { exitCode, stdout, stderr, timedOut } = result ?? {}
+  if (STDOUT_SEAMS.has(seam)) {
+    const reason = exitCode === 0 && !timedOut ? text(stdout) : undefined
+    return reason === undefined ? { kind: 'none' } : { kind: 'steer', reason }
+  }
+  if (!DECIDING_SEAMS.has(seam)) return { kind: 'none' }
+  const event = SEAM_EVENTS[seam]
   // A timeout, a spawn failure and every exit code but 0 and 2: an internal
   // failure never locks anything, at any seam.
   if (timedOut || exitCode === null || (exitCode !== 0 && exitCode !== 2)) return { kind: 'none' }

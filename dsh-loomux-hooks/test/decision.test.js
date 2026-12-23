@@ -37,7 +37,32 @@ test('the seam table names the Claude event of every seam', () => {
     stop: 'Stop',
     subagentStart: 'SubagentStart',
     subagentStop: 'SubagentStop',
+    sessionEnd: 'SessionEnd',
+    postToolUseFailure: 'PostToolUseFailure',
+    preCompact: 'PreCompact',
+    postCompact: 'PostCompact',
+    cwdChanged: 'CwdChanged',
+    teammateIdle: 'TeammateIdle',
+    instructionsLoaded: 'InstructionsLoaded',
+    fileChanged: 'FileChanged',
+    directoryAdded: 'DirectoryAdded',
   })
+})
+
+test('the observing seams decide nothing, however loud the hook is', () => {
+  for (const seam of ['sessionEnd', 'postToolUseFailure', 'postCompact', 'cwdChanged', 'teammateIdle', 'instructionsLoaded', 'directoryAdded']) {
+    assert.deepEqual(decide(seam, run({ stdout: JSON.stringify(loud) })), NONE, seam)
+    assert.deepEqual(decide(seam, run({ exitCode: 2, stderr: 'no' })), NONE, seam)
+  }
+})
+
+test('PreCompact and FileChanged steer with the plain stdout of a clean run only', () => {
+  for (const seam of ['preCompact', 'fileChanged']) {
+    assert.deepEqual(decide(seam, run({ stdout: ' note\n' })), { kind: 'steer', reason: 'note' }, seam)
+    assert.deepEqual(decide(seam, run({ stdout: ' \n' })), NONE, seam)
+    assert.deepEqual(decide(seam, run({ exitCode: 2, stdout: 'note', stderr: 'no' })), NONE, seam)
+    assert.deepEqual(decide(seam, run({ stdout: 'note', timedOut: true })), NONE, seam)
+  }
 })
 
 // --- PreToolUse: exit 2 ---

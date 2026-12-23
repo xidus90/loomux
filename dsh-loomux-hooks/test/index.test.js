@@ -99,7 +99,7 @@ function wire({ entries, config = {}, results, agents = new Map(), resolve, get 
   return { ctx, registrations, handlerFor, calls: fake.calls, infoLog, warnLog }
 }
 
-const SEVEN_EVENTS = [
+const ALL_EVENTS = [
   'agent/created',
   'tools/pre-execute',
   'tools/post-execute',
@@ -107,11 +107,13 @@ const SEVEN_EVENTS = [
   'subagent/start',
   'subagent/end',
   'agent/disposed',
+  'agent/status',
+  'session/event',
 ]
 
 test('without a hook file the seams register but never run a hook', async () => {
   const { registrations, handlerFor, calls } = wire({ entries: null })
-  assert.deepEqual(registrations.map(r => r.event), SEVEN_EVENTS)
+  assert.deepEqual(registrations.map(r => r.event), ALL_EVENTS)
   await handlerFor('agent/created')({ agent: fakeAgent() })
   const outcome = await handlerFor('tools/pre-execute')({ agent: fakeAgent(), name: 'write', arguments: {} }, async () => 'PASSED')
   assert.equal(outcome, 'PASSED')
@@ -150,17 +152,9 @@ test('a host whose agents service throws does not break the subagent seam', asyn
   assert.equal(calls.length, 1)
 })
 
-test('a hook file registers all six seams plus disposal', () => {
+test('a hook file registers every seam', () => {
   const { registrations } = wire({ entries: [entry('PreToolUse')] })
-  assert.deepEqual(registrations.map(r => r.event), [
-    'agent/created',
-    'tools/pre-execute',
-    'tools/post-execute',
-    'agent/turn-stopping',
-    'subagent/start',
-    'subagent/end',
-    'agent/disposed',
-  ])
+  assert.deepEqual(registrations.map(r => r.event), ALL_EVENTS)
   assert.deepEqual(registrations[0].opts, { global: true })
 })
 
@@ -446,7 +440,7 @@ test('a missing effect or missing logger never breaks apply', () => {
     runHook: fakeRunHook().run,
     resolveConfig: () => ({ entries: [entry('PreToolUse')], sourcePath: 'p' }),
   })
-  assert.equal(registrations.length, 7)
+  assert.equal(registrations.length, ALL_EVENTS.length)
 })
 
 test('disposal errors are swallowed and every disposer runs', () => {
@@ -467,7 +461,7 @@ test('disposal errors are swallowed and every disposer runs', () => {
     runHook: fakeRunHook().run,
     resolveConfig: () => ({ entries: [entry('PreToolUse')], sourcePath: 'p' }),
   })
-  assert.equal(disposed.length, 7)
+  assert.equal(disposed.length, ALL_EVENTS.length)
 })
 
 test('all entries of a seam run and the first decisive answer wins', async () => {
