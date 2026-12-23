@@ -140,7 +140,9 @@ var signals = []signal{
 	{path: "package.json", contains: `"vue-tsc"`, stacks: []string{"vue-tsc"}},
 	{path: "tsconfig.app.json", besides: "tsconfig.json", stacks: []string{"tsconfig-app"}},
 	{path: "svelte.config.js", stacks: []string{"svelte", "typescript"}},
-	{glob: "*.svelte", stacks: []string{"svelte"}},
+	// By the project and not by a component's directory: src/App.svelte would
+	// make src an area beside its project's.
+	{path: "package.json", below: []string{".svelte"}, nested: true, stacks: []string{"svelte"}},
 	{path: "astro.config.mjs", stacks: []string{"astro", "typescript"}},
 	// A script in the root makes the root the only area: its lint takes in
 	// every script below. A suite in test/ or tests/ does as well, since it
@@ -182,7 +184,7 @@ var ambiguities = []ambiguity{
 	{
 		path:            "package.json",
 		unless:          "tsconfig.json",
-		unlessBelow:     slices.Concat(ecmaExts, []string{".vue"}),
+		unlessBelow:     slices.Concat(ecmaExts, []string{".vue", ".svelte"}),
 		unlessWorkspace: true,
 		note:            "package.json without tsconfig.json: a JavaScript project, or tooling for another language?",
 	},
