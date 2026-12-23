@@ -688,6 +688,19 @@ version = "5.3"
 fixture = "bash-syntax-5.3"
 kinds = ["graph"]
 
+# The sqlfluff release and its dialects are what a SQL project depends on
+# here: no database runs, and the graph reads every dialect alike. The fixture
+# holds one directory per dialect, each with syntax 4.6.1 was the first to take.
+# Since 1.0 no release line got a fix after its successor was out, so the list
+# holds the newest one.
+
+[[entry]]
+stack = "sql"
+runtime = "sqlfluff"
+version = "4.6"
+fixture = "sql-dialects"
+kinds = ["lint", "graph"]
+
 # Files that are neither an entry nor a fixture but decide what an entry
 # proves. A change to one of paths (not to an except) runs the entries the
 # rule selects: all, those of some stacks, or those with some addons.

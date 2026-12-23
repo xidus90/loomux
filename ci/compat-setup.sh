@@ -168,7 +168,8 @@ rust)
 		--component clippy --component rustfmt --component llvm-tools-preview
 	;;
 python) uv python install "$install" ;;
-go | dotnet | php | node) ;;
+# uvx fetches sqlfluff at the version the run pins.
+go | dotnet | php | node | sqlfluff) ;;
 cpp)
 	# CMake and GCC are the runner's. The wheels bring clang-tidy pinned and
 	# without root, its run-clang-tidy as run-clang-tidy.py: the preset calls

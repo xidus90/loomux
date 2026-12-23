@@ -1,0 +1,32 @@
+stacks = ["sql"]
+variants = ["sqlfluff"]
+# One directory per dialect, each with a .sqlfluff of its own below the one of
+# the root, and in each a form sqlfluff took first in 4.6.1: a named NOT NULL
+# constraint with NO INHERIT (postgres), LOCK TABLES (mysql), an alias of the
+# table an INSERT fills (sqlite) and QUALIFY (tsql). The trigger on two events,
+# UNION, the procedure between DELIMITER lines and the names in backticks and
+# brackets are what the graph has to read beside the grammar.
+edges = [
+  ["ansi.sql#all_regions", "references", "ansi.sql#regions"],
+  ["postgres/schema.sql#customers", "references", "ansi.sql#regions"],
+  ["postgres/schema.sql#touch", "references", "postgres/schema.sql#customers"],
+  ["postgres/schema.sql#customers_touch", "references", "postgres/schema.sql#customers"],
+  ["postgres/schema.sql#customers_touch", "calls", "postgres/schema.sql#touch"],
+  ["postgres/views.sql#busy", "references", "postgres/schema.sql#customers"],
+  ["postgres/views.sql#busy", "references", "ansi.sql#all_regions"],
+  ["mysql/schema.sql#close_orders", "references", "mysql/schema.sql#order"],
+  ["sqlite/schema.sql", "references", "sqlite/schema.sql#counters"],
+  ["sqlite/schema.sql#counters_reset", "references", "sqlite/schema.sql#counters"],
+  ["tsql/schema.sql#first_part", "references", "tsql/schema.sql#parts"],
+]
+
+[lanes]
+lint = "uvx sqlfluff lint ."
+graph = "{loomux} check graph-fresh"
+
+[[break]]
+kind = "lint"
+file = "postgres/views.sql"
+content = '''
+SELECT id from regions;
+'''

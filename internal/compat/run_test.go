@@ -319,6 +319,26 @@ func TestAGoEntryNeedsNoPins(t *testing.T) {
 	}
 }
 
+// sqlfluff is the runtime of the SQL stack and the tool its lane pins: a run
+// takes the newest patch of the entry's version, a probe its pre-release.
+func TestASQLEntryPinsItsRuntime(t *testing.T) {
+	rep, work := runEntryKey(t, "sql/sqlfluff-4.6/sql-dialects", fakeCheck(honest))
+	if !rep.Green {
+		t.Fatalf("report %+v", rep)
+	}
+	cfg, _ := os.ReadFile(filepath.Join(work, "entry", ".loomux", "config.toml"))
+	if string(cfg) != "\n[verify.sql.tools]\nsqlfluff = \"4.6.*\"\n" {
+		t.Errorf("config.toml = %q", cfg)
+	}
+	dir := t.TempDir()
+	if err := pinTools(dir, Entry{Stack: "sql", Runtime: "sqlfluff", Version: "4.7", Pre: "4.7.0a1"}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _ := os.ReadFile(filepath.Join(dir, ".loomux", "config.toml")); !strings.Contains(string(cfg), "sqlfluff = \"4.7.0a1\"") {
+		t.Errorf("probe: config.toml = %q", cfg)
+	}
+}
+
 func TestAGraphThatDoesNotBuildIsRed(t *testing.T) {
 	old := buildGraph
 	t.Cleanup(func() { buildGraph = old })
