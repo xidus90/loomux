@@ -629,7 +629,7 @@ func TestEditLaneCommandsFollowWhatAnEditRuns(t *testing.T) {
 		want   []string
 	}{
 		{[]string{"cpp", "cmake"}, []string{"clang-format --dry-run --Werror {file}", "cmake --build build --parallel"}},
-		{[]string{"shell", "shellcheck"}, []string{"shellcheck {file}"}},
+		{[]string{"shell", "shellcheck"}, []string{"shellcheck -x -P SCRIPTDIR {file}"}},
 		{[]string{"python", "pyright"}, []string{"uvx ruff check . --output-format=concise", "uv run pyright"}},
 		{[]string{"biome", "typescript"}, []string{"npx biome check {file}", "npx tsc --noEmit"}},
 	}

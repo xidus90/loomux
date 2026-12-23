@@ -40,8 +40,8 @@ func TestTheEmbeddedPresetsCarryWhatTheBriefSays(t *testing.T) {
 	if ts.When != "biome" || !slices.Equal(ts.Lanes["lint"].OnFile, []string{"npx biome check {file}"}) {
 		t.Fatalf("%+v", ts)
 	}
-	if len(p.Stacks["shell"].Lanes["lint"].Commands) != 0 || p.Extensions[".md"] != "wiki" {
-		t.Fatalf("%+v", p.Stacks["shell"])
+	if p.Extensions[".md"] != "wiki" {
+		t.Fatalf("%v", p.Extensions)
 	}
 }
 
@@ -230,7 +230,7 @@ func TestTreeSitterGraphLanesAreTheGoOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	goLane := p.Stacks["go"].Lanes["graph"]
-	for _, stack := range []string{"python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust"} {
+	for _, stack := range []string{"python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust", "shell"} {
 		lane := p.Stacks[stack].Lanes["graph"]
 		if len(lane.Commands) == 0 || !slices.Equal(lane.Commands, goLane.Commands) || lane.OnFile != nil || lane.Threaded {
 			t.Errorf("%s %+v, go %+v", stack, lane, goLane)

@@ -267,7 +267,7 @@ func Plan(eff Effective, req Request, env PlanEnv) ([]Job, error) {
 // highest first: the first of them with a graph command carries it. A stack
 // outside the list ranks after all of them, and among those the byte order
 // decides.
-var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust"}
+var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust", "shell"}
 
 // isRootKind says the kind belongs to the repository root: it runs once, not
 // once per stack and area.
@@ -306,7 +306,7 @@ func EditsRules(file string) bool {
 // IsSource says whether the rules read a file as a source: the extractors'
 // extensions, matched exactly as they match them, so A.GD is none.
 func IsSource(rel string) bool {
-	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".rs"}, filepath.Ext(rel))
+	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".rs", ".sh", ".bash"}, filepath.Ext(rel))
 }
 
 // rootCarrier is the stack whose job of a root kind a check plans: the
@@ -539,14 +539,24 @@ func planJob(eff Effective, req Request, env PlanEnv, kind, stack, area string) 
 		}
 		pairs = append(pairs, php...)
 	}
-	var pages []string
+	// lists are the files of the placeholders that name each one, by the mark
+	// that holds their place.
+	var lists map[string][]string
 	if stack == "html" || stack == "css" {
 		web, files, note := webDefaults(env, cmds, dir, req.File)
 		if note != "" {
 			job.Pre, job.Note = StateUnavailable, note
 			return job, link{}, true, nil
 		}
-		pairs, pages = append(pairs, web...), files
+		pairs, lists = append(pairs, web...), map[string][]string{pagesMark: files}
+	}
+	if stack == "shell" {
+		names, files, note := shellFiles(cmds, dir)
+		if note != "" {
+			job.Pre, job.Note = StateUnavailable, note
+			return job, link{}, true, nil
+		}
+		pairs, lists = append(pairs, names...), files
 	}
 	if req.Scope == ScopeEdit {
 		file := req.File
@@ -562,8 +572,9 @@ func planJob(eff Effective, req Request, env PlanEnv, kind, stack, area string) 
 		if err != nil {
 			return Job{}, link{}, false, err
 		}
-		if at := slices.Index(argv, pagesMark); at >= 0 {
-			job.Argvs = append(job.Argvs, batchArgv(slices.Delete(argv, at, at+1), at, pages, maxCommandLine)...)
+		if at := slices.IndexFunc(argv, func(a string) bool { return lists[a] != nil }); at >= 0 {
+			files := lists[argv[at]]
+			job.Argvs = append(job.Argvs, batchArgv(slices.Delete(argv, at, at+1), at, files, maxCommandLine)...)
 			continue
 		}
 		job.Argvs = append(job.Argvs, argv)
@@ -840,12 +851,37 @@ func stylelintConfigured(dir string) bool {
 	}
 }
 
+// shellFiles fills the placeholders of the shell stack that cmds name: each
+// stands for the files shellcheck or bats is named, neither of which leaves
+// a directory out by itself. lists holds them by their mark; a note says that
+// there are none.
+func shellFiles(cmds []string, dir string) (pairs []string, lists map[string][]string, note string) {
+	lists = map[string][]string{}
+	for _, p := range []struct {
+		name string
+		exts []string
+	}{{"{shell-files}", []string{".bash", ".bats", ".sh"}}, {"{bats-files}", []string{".bats"}}} {
+		if !slices.ContainsFunc(cmds, func(c string) bool { return strings.Contains(c, p.name) }) {
+			continue
+		}
+		files := areaFiles(dir, p.exts...)
+		if len(files) == 0 {
+			return nil, nil, "none found: *" + strings.Join(p.exts, ", *")
+		}
+		mark := "\x01" + p.name
+		pairs, lists[mark] = append(pairs, p.name, mark), files
+	}
+	return pairs, lists, ""
+}
+
 // areaFiles are the files under dir with one of exts, relative with forward
-// slashes and sorted, outside every directory a walk prunes.
+// slashes and sorted, outside every directory a walk prunes and every nested
+// repository: a submodule, such as Bats' helper libraries, is not the
+// project's to check.
 func areaFiles(dir string, exts ...string) []string {
 	var out []string
 	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() && p != dir && corpus.SkipSegment(d.Name()) {
+		if err == nil && d.IsDir() && p != dir && (corpus.SkipSegment(d.Name()) || exists(filepath.Join(p, ".git"))) {
 			return filepath.SkipDir
 		}
 		if err == nil && !d.IsDir() && slices.Contains(exts, strings.ToLower(filepath.Ext(p))) {

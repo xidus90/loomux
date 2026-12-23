@@ -186,6 +186,11 @@ func fnResult(fn func() (string, error)) (State, string) {
 	return StateFailed, withLine(out, err.Error())
 }
 
+// optionalTools are the tools a preset names that no package manager of a
+// project brings along: a machine without one cannot run the lane, which is
+// no finding about the project. An edit still names the tool.
+var optionalTools = []string{"bats", "shellcheck"}
+
 // commands runs a lane's processes: every tool looked up before any starts,
 // the lane's lock taken and held to the end, the measure step, the files it
 // should have left, then every command, even after a red one.
@@ -196,7 +201,11 @@ func (r *runner) commands(job Job) (State, string) {
 	}
 	for _, argv := range all {
 		if _, err := r.opt.Look(argv[0]); err != nil {
-			return StateMissingTool, `"` + argv[0] + `" is not on PATH: ` + strings.Join(argv, " ")
+			state := StateMissingTool
+			if r.opt.Scope == ScopeCheck && slices.Contains(optionalTools, argv[0]) {
+				state = StateUnavailable
+			}
+			return state, `"` + argv[0] + `" is not on PATH: ` + strings.Join(argv, " ")
 		}
 	}
 	if job.Lock != "" {

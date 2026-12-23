@@ -5,8 +5,9 @@ package detect
 // Data rather than a chain of ifs: the table is what a reader of the spec
 // compares against, and a new stack is a row instead of a branch.
 type signal struct {
-	// path is matched literally; glob is matched with path.Match. Exactly
-	// one of them is set.
+	// path is matched literally; glob is matched with path.Match, its last
+	// segment alone, what stands before it literally. Exactly one of them is
+	// set.
 	path   string
 	glob   string
 	stacks []string
@@ -134,8 +135,15 @@ var signals = []signal{
 	{path: "svelte.config.js", stacks: []string{"svelte", "typescript"}},
 	{glob: "*.svelte", stacks: []string{"svelte"}},
 	{path: "astro.config.mjs", stacks: []string{"astro", "typescript"}},
-	{path: ".shellcheckrc", stacks: []string{"shell", "shellcheck"}},
-	{glob: "*.sh", stacks: []string{"shell"}},
+	// A script in the root makes the root the only area: its lint takes in
+	// every script below. A suite in test/ or tests/ does as well, since it
+	// is run from the root by convention.
+	{path: ".shellcheckrc", stacks: []string{"shell", "shellcheck"}, owns: true},
+	{glob: "*.sh", stacks: []string{"shell"}, owns: true},
+	{glob: "*.bash", stacks: []string{"shell"}, owns: true},
+	{glob: "*.bats", stacks: []string{"shell"}, owns: true},
+	{glob: "test/*.bats", stacks: []string{"shell"}, owns: true},
+	{glob: "tests/*.bats", stacks: []string{"shell"}, owns: true},
 	{path: ".sqlfluff", stacks: []string{"sql", "sqlfluff"}},
 }
 

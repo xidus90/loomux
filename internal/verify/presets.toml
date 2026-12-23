@@ -36,6 +36,7 @@ ignored = [".txt", ".json", ".yaml", ".yml", ".toml", ".svg", ".png", ".jpg", ".
 ".sh" = "shell"
 ".bash" = "shell"
 ".zsh" = "shell"
+".bats" = "shell"
 ".sql" = "sql"
 ".rs" = "rust"
 ".md" = "wiki"
@@ -510,8 +511,25 @@ commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached -
 commands = ["{loomux} check rules --cached"]
 on_file  = ["{loomux} check rules"]
 
+[stack.shell]
+tests_when = ["*.bats"]
+
+# shellcheck reads a sourced file only with -x or when the command names it,
+# and looks for it in the working directory: -P SCRIPTDIR adds the script's
+# own. Without the two an edit would fail for the source line alone.
 [stack.shell.lint]
-on_file = ["shellcheck {file}"]
+commands = ["shellcheck -x -P SCRIPTDIR {shell-files}"]
+on_file = ["shellcheck -x -P SCRIPTDIR {file}"]
+
+[stack.shell.test]
+commands = ["bats {bats-files}"]
+
+[stack.shell.graph]
+commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached --threshold 5"]
+
+[stack.shell.rules]
+commands = ["{loomux} check rules --cached"]
+on_file  = ["{loomux} check rules"]
 
 [stack.sql.lint]
 commands = ["sqlfluff lint ."]
