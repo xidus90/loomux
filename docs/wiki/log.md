@@ -7,6 +7,15 @@
 ## 2026-12-23
 
 - 2026-12-23 — Quellen neu gepinnt (`loomux wiki repin`):
+  `docs/de/benchmarks.md` (neuer Abschnitt vom 2026-12-23 am Ende: der
+  Graph-Build mit Vue, Svelte, Shell und SQL). Die zitierenden Seiten gegen
+  den neuen Text gelesen: `entities/qmd.md`, `entities/zvec-grep.md`,
+  `topics/abnahmen-und-echte-umgebung.md`, `topics/scheiben-und-abnahme.md`,
+  `topics/schreibschranke.md`, `topics/suche-und-profile.md`,
+  `syntheses/graph-hinweis-im-waechter.md` und
+  `syntheses/warum-fast-die-vorgabe-bleibt.md` bleiben unverändert; nur ihre
+  Pins folgen.
+- 2026-12-23 — Quellen neu gepinnt (`loomux wiki repin`):
   `docs/de/cli-reference.md` (`graph build` liest Vue, Svelte,
   Shell-Skripte und SQL; Testpfade, Parsefehler, Exit-Codes, Saaten von
   `blast`, `dev compat`), `docs/de/architecture.md` (die Pakete

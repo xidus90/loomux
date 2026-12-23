@@ -4664,3 +4664,44 @@ record's rules, against 37–51 ms for the walk without rules that also entered
 per call, about 70 ms each on this machine, eight of them for `corpus.Load`;
 a first version that always asked git measured 454 ms for the same
 `graph check`, which is why the record's rules come first.
+
+## 2026-12-23 15:57 — Vue, Svelte, shell and SQL in the graph build
+
+**What:** `loomux graph build -no-reuse` (cold: every file parsed again),
+`loomux graph build` (warm: from the extract cache) and `loomux graph check`,
+each with `-root <tree>`, as wall time of the whole process, on Windows x86_64
+with 16 logical cores. Per tree and binary one build beforehand that does not
+count, then three runs each, baseline and change taking turns, each on its own
+clone. The file cache of the system was warm in every run. Baseline
+`0c90d4ad` (`master`); change `b02a946d`, which also reads `.vue`, `.svelte`,
+`.sh`, `.bash` and `.sql`. The machine was busy with other work: 57–96 % CPU
+load before the runs, 97–100 % after them. Median, with the range in
+parentheses.
+
+| Tree | | `0c90d4ad` | change |
+|---|---|---:|---:|
+| loomux at `b02a946d` | files / nodes / edges | 1 445 / 17 240 / 61 412 | 1 453 / 17 255 / 61 437 |
+| | `graph build -no-reuse` | 3 635 ms (3 500–4 480) | 3 954 ms (3 622–4 031) |
+| | `graph build`, warm | 3 613 ms (3 273–3 979) | 3 475 ms (3 191–3 742) |
+| | `graph check` | 443 ms (412–506) | 416 ms (412–473) |
+| LemmyNet/lemmy at `367901f` | files / nodes / edges | 543 / 3 507 / 15 153 | 1 281 / 5 985 / 22 917 |
+| | `graph build -no-reuse` | 1 874 ms (1 710–2 218) | 2 469 ms (2 457–2 606) |
+| | `graph build`, warm | 929 ms (911–1 007) | 1 098 ms (1 072–1 107) |
+| | `graph check` | 264 ms (213–291) | 373 ms (344–401) |
+
+One SQL file of 980 kB alone in a tree, with the change only, since the
+baseline does not read `.sql`:
+
+| File | `graph build -no-reuse` | `graph build`, warm | `graph check` |
+|---|---:|---:|---:|
+| rows of one `COPY` | 147 ms (139–153) | 119 ms (106–124) | 32 ms (31–48) |
+| rows of one `INSERT` | 217 ms (196–220) | 111 ms (107–122) | 61 ms (36–69) |
+| only distinct queries | 9 862 ms (9 560–10 817) | 138 ms (132–149) | 62 ms (59–75) |
+
+lemmy got slower in all three: the build by 32 % cold and 18 % warm, the check
+by 41 %. The graph takes in 738 more files there, 706 of them SQL and 32 shell.
+On loomux itself, with eight more files, the cold median is 9 % higher, but the
+ranges overlap at this load, so these runs do not settle a difference. The file
+of distinct queries is the slow case: the grammar reads the first 500 kB of its
+queries and no more. In the graph the wait comes back only when the file
+changes; `check rules` keeps no cache and parses the file in every run.
