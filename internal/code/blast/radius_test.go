@@ -381,6 +381,8 @@ func TestIsTestPathPerLanguage(t *testing.T) {
 		"test/a.mjs": true, "tests/a.cts": true, "a/b.test.mts": true, "c.spec.cjs": true,
 		// A Vue component follows the same names.
 		"src/A.spec.vue": true, "tests/Harness.vue": true, "src/A.vue": false, "src/Latest.vue": false,
+		// A Svelte component does too.
+		"src/A.test.svelte": true, "tests/Harness.svelte": true, "src/A.svelte": false, "src/Latest.svelte": false,
 		"latest.js": false, "contest.ts": false, "src/test-utils.ts": false, "a.tests.ts": false, "Test/a.js": false,
 		"a.TEST.js": false, "attest/a.js": false,
 		"a.ts": false, "TEST_X.PY": false, "A_TEST.GO": false,

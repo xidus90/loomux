@@ -11,6 +11,7 @@ import (
 	"github.com/xidus90/loomux/internal/code/extract/ecmascript"
 	"github.com/xidus90/loomux/internal/code/extract/html"
 	"github.com/xidus90/loomux/internal/code/extract/stylesheet"
+	"github.com/xidus90/loomux/internal/code/extract/svelte"
 	"github.com/xidus90/loomux/internal/code/extract/vue"
 	"github.com/xidus90/loomux/internal/code/model"
 	"github.com/xidus90/loomux/internal/code/resolve"
@@ -35,6 +36,8 @@ func webFiles(t *testing.T, tree map[string]string) []extract.Result {
 			r, err = html.Language{}.File(p, tree[p])
 		case ".css", ".scss":
 			r, err = stylesheet.File(p, tree[p])
+		case ".svelte":
+			r, err = svelte.File(p, tree[p])
 		case ".vue":
 			r, err = vue.File(p, tree[p])
 		default:

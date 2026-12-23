@@ -286,10 +286,10 @@ func TestBuildNamesPHPByItsLanguage(t *testing.T) {
 	}
 }
 
-// .css, .scss, .html, .htm and .vue files count as css, scss, html and vue, the names
+// .css, .scss, .html, .htm, .vue and .svelte files count as css, scss, html, vue and svelte, the names
 // their extractors report.
 func TestBuildNamesStylesheetsByTheirLanguage(t *testing.T) {
-	for p, want := range map[string]string{"web/site.css": "css", "web/_base.scss": "scss", "web/index.html": "html", "web/old.htm": "html", "src/App.vue": "vue"} {
+	for p, want := range map[string]string{"web/site.css": "css", "web/_base.scss": "scss", "web/index.html": "html", "web/old.htm": "html", "src/App.vue": "vue", "src/App.svelte": "svelte"} {
 		g := &model.Graph{Nodes: []model.Node{{ID: model.NodeID(p), Path: p, Name: p, Kind: model.KindFile}}}
 		m := repomap.Build(g, nil, repomap.Options{})
 		if !slices.Equal(m.Totals.Languages, []string{want}) {

@@ -19,7 +19,9 @@ import (
 // the file's declarations and import bindings (target), this and super
 // through the bases of the calling class. The pages that load a script
 // (pagesOf) scope its element ids, styleScope its classes and style ids,
-// and the pages make a classic script offer its functions.
+// and the pages make a classic script offer its functions. A component's tag
+// refers to what the script binds the component's name to, the file node of
+// a component file as a rule.
 // paths is every file of the build.
 //
 // Only a base gives an Unresolved entry, and only one whose name an import
@@ -83,7 +85,7 @@ func resolveECMAScript(files []extract.Result, mods []Module, w webLinks, paths 
 				calls = append(calls, raw)
 			case model.RelationReferences:
 				if raw.Member == "component" {
-					if target := x.component(raw); target != "" {
+					if target := x.component(raw); target != "" && target != raw.Source {
 						out = append(out, model.Edge{
 							Source: raw.Source, Target: target,
 							Relation: model.RelationReferences, Confidence: model.ConfidenceExtracted, Line: raw.Line,
@@ -172,7 +174,7 @@ var esExts = map[string]bool{
 // componentExts are the extensions of the components in the family: files
 // whose scripts are parts, and whose default export is the component, their
 // file. An import names one with its extension.
-var componentExts = map[string]bool{".vue": true}
+var componentExts = map[string]bool{".vue": true, ".svelte": true}
 
 // probeExts are the extensions an import without one is tried with, in
 // order; then the same after /index.
