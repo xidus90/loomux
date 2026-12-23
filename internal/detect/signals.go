@@ -153,7 +153,15 @@ var signals = []signal{
 	{glob: "*.bats", stacks: []string{"shell"}, owns: true},
 	{glob: "test/*.bats", stacks: []string{"shell"}, owns: true},
 	{glob: "tests/*.bats", stacks: []string{"shell"}, owns: true},
-	{path: ".sqlfluff", stacks: []string{"sql", "sqlfluff"}},
+	// Every file sqlfluff reads its configuration from. It checks the whole
+	// tree below the root and lets a nested configuration refine it, so a
+	// directory linted on its own would be linted twice.
+	{path: ".sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{path: "pyproject.toml", contains: "[tool.sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{path: "setup.cfg", contains: "[sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{path: "tox.ini", contains: "[sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{path: "pep8.ini", contains: "[sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{glob: "*.sql", stacks: []string{"sql"}},
 }
 
 // An ambiguity is a finding that must not be decided here.

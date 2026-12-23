@@ -658,9 +658,18 @@ commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached -
 commands = ["{loomux} check rules --cached"]
 on_file  = ["{loomux} check rules"]
 
+# sqlfluff reads nothing without a dialect, which only the project can name:
+# until one is configured the lane is unavailable (plan.go).
 [stack.sql.lint]
-commands = ["sqlfluff lint ."]
-on_file = ["sqlfluff lint {file}"]
+commands = ["uvx {from:sqlfluff} sqlfluff lint ."]
+on_file = ["uvx {from:sqlfluff} sqlfluff lint {file}"]
+
+[stack.sql.graph]
+commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached --threshold 5"]
+
+[stack.sql.rules]
+commands = ["{loomux} check rules --cached"]
+on_file  = ["{loomux} check rules"]
 
 # The tests_when entries: #[test], an attribute path ending in ::test
 # (tokio::test, with or without arguments), a tests/ directory.

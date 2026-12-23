@@ -130,7 +130,7 @@ func TestRunStatusAllStacks(t *testing.T) {
 		"css (*.css, *.less, *.sass, *.scss) lint: {stylelint} {stylelint-config} {file} [preset]",
 		"html (*.htm, *.html) lint: {html-validate} --preset standard {file} [preset]",
 		"shell (*.bash, *.bats, *.sh, *.zsh) lint: shellcheck -x -P SCRIPTDIR {file} [preset]",
-		"sql (*.sql) lint: sqlfluff lint {file} [preset]",
+		"sql (*.sql) lint: uvx sqlfluff lint {file} [preset]",
 		"rust (*.rs) lint: cargo fmt --check -- {file} [preset]",
 		"rust (*.rs) types: cargo check --workspace --all-targets [preset]",
 		"go (*.go) lint: go vet ./... ; {loomux} check gofmt {file} [preset, parallel]",
