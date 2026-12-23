@@ -8,8 +8,8 @@ sources:
   - id: architektur
     resource: brain://project/loomux/docs/de/architecture.md
     doc_id: 01M47W91R5WKHDNYTXW8ZXTCSW
-    content_hash: "sha256:70612a3be33cedafe25245fa8d4d5ac4e50bbfd995e2808bf21b58321b285865"
-    revision: 10
+    content_hash: "sha256:a07cf103044e6585079eacd43b1870cd21545348b0bd58760842b1206310bbdc"
+    revision: 11
 ---
 
 ## Sechs Grundsätze
@@ -63,8 +63,11 @@ für loomux als Ganzes eigene Regeln; auch sie belegt keine Nutzerdoku:
   mit `loomux config llm on` aufheben und übernimmt damit, dass das LLM auch
   die Grenzen dieser Config ändern kann
   ([Schreibschranke](schreibschranke.md#der-schalter-llm_config)).
-- **Kein grünes Tor ohne Arbeit.** Eine Lane, die nicht laufen kann, ist rot
-  und nennt den Installationsbefehl.
+- **Kein grünes Tor ohne Arbeit.** Fehlt ein Werkzeug auf dem `PATH`, ist die
+  Lane in `loomux check` rot und nennt es. Neutral (`unavailable`) ist sie,
+  wo es nichts zu prüfen gibt, das Projekt sein Werkzeug nicht installiert hat
+  oder `shellcheck`, `bats` oder uv für sqlfluff fehlt. Das zählt als „nichts
+  lief“: Ein Lauf, in dem jede Lane `unavailable` ist, ist rot.
 
 ## Wer was tut
 

@@ -8,13 +8,13 @@ sources:
   - id: architektur
     resource: brain://project/loomux/docs/de/architecture.md
     doc_id: 01M47W91R5WKHDNYTXW8ZXTCSW
-    content_hash: "sha256:70612a3be33cedafe25245fa8d4d5ac4e50bbfd995e2808bf21b58321b285865"
-    revision: 10
+    content_hash: "sha256:a07cf103044e6585079eacd43b1870cd21545348b0bd58760842b1206310bbdc"
+    revision: 11
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:14491f4bc5a190adce3aca779b1c25bdb98f5e18e108775eb8cb46c2c76999e4"
-    revision: 58
+    content_hash: "sha256:4cef76b39a6dfc68f4930eb928cd8f63c0a5e22bb458db378937a3b579e3f51f"
+    revision: 59
 ---
 
 ## Wofür
@@ -404,7 +404,9 @@ einem ignorierten `game/reports/` eines Godot-Projekts.
   `tsconfig.json` oder `jsconfig.json`; der Build reicht sie wie `go.mod` als
   `resolve.Module` herein, gelesen ohne `extends`-Kette, mit Kommentaren und
   nachgestellten Kommas. Eine verschachtelte Konfiguration ohne `paths` und
-  `baseUrl` gibt kein Modul, ihre Dateien nehmen die Aliase der äußeren; eine
+  `baseUrl` nimmt die Aliase einer `tsconfig.app.json` daneben (so schreiben
+  es create-vue und create-vite); hat auch die keine, gibt sie kein Modul, und
+  ihre Dateien nehmen die Aliase der äußeren; eine
   unlesbare überspringt der Build, nur ein unlesbares `go.mod` lässt ihn
   scheitern. Ein Paketname ergibt keine Kante. Ein importierter Name zeigt
   auf das gleichnamige Export-Symbol der Zieldatei, Re-Exporte und
@@ -437,7 +439,8 @@ einem ignorierten `game/reports/` eines Godot-Projekts.
   Rümpfe der Inline-Skripte einer Sprache und aller `<style>` sind je ein
   **eingebetteter Teil** (`Result.Embedded`), ein Teil je Sprache und Seite,
   nicht je Block: Der Extraktor der Sprache liest eine Kopie der Seite, in
-  der alles außer diesen Rümpfen ausgeblendet ist (`mask`), sodass Offsets,
+  der alles außer diesen Rümpfen ausgeblendet ist (`embed.Mask` in
+  `internal/code/extract/embed`), sodass Offsets,
   Zeilen und Spans in die Seite zeigen, und hinter jeden Skript-Rumpf
   schreibt die Maske ein `;`, damit zwei Skripte nicht zu einer Anweisung
   verschmelzen. Ein Skript ist JavaScript ohne `type`, mit `module` oder
@@ -477,9 +480,92 @@ einem ignorierten `game/reports/` eines Godot-Projekts.
   Web-Brücken
   (`docs/.superpowers/specs/2026-11-11-web-design.md`).
 
+- **Vue und Svelte** liest er auf demselben Kern, je Komponente eine Datei
+  (`internal/code/extract/vue`, `.vue`, Version `vue/1`, und
+  `internal/code/extract/svelte`, `.svelte`, Version `svelte/1`;
+  `.svelte.js` und `.svelte.ts` sind Module von JavaScript und TypeScript).
+  Der eine eigene Knoten ist die Datei, und sie steht für die Komponente. Die
+  Rümpfe ihrer `<script>` auf oberster Ebene (JavaScript, mit `lang="ts"`
+  TypeScript; in Svelte ein Teil, sobald ein Skript TypeScript sagt) und
+  ihrer `<style>` (CSS, mit `lang="scss"` SCSS) sind eingebettete Teile wie
+  bei einer Seite, über dasselbe Paket (`internal/code/extract/embed`).
+  Beide Sprachen gehören zur Familie von JavaScript und TypeScript, denn sie
+  importieren einander: Ein Import nennt eine Komponente mit ihrer Endung
+  (`componentExts`), und ihr Standard-Export ist der Dateiknoten. Das
+  **Template** übergibt von der Datei aus, je Name einmal: ein Komponenten-Tag
+  als `references` (`RawEdge.Member = "component"`), aufgelöst über das, was
+  das Skript unter diesem Namen importiert oder deklariert, nur in `.vue`
+  auch in camelCase und PascalCase (`<my-btn>` für `MyBtn`); jede Klasse als
+  `css.class`, im Geltungsbereich der eigenen Stile und der Stylesheets, die
+  das Skript importiert, in Vue auch derer, die ein `<style src>` nennt; und
+  die Funktion eines Ereignisses als `calls`. In Vue ist das `@click` oder
+  `v-on:click`, das eine Funktion nennt oder mit ihrem Aufruf beginnt
+  (`go`, `go($event)`). In Svelte sind es ein `on…`-Attribut, `use:`,
+  `transition:`, `in:`, `out:`, `animate:` und `{@attach …}`, dazu jeder
+  Aufruf in einem Ausdruck: Der Extraktor legt alle Ausdrücke als
+  `[ausdruck]` in eine Kopie der Komponente und gibt sie dem Extraktor des
+  Skripts. Ein Name, den das Svelte-Template selbst bindet (`{#each}`,
+  `{#snippet}`, `{@const}`, `let:`), ergibt in der ganzen Datei keine Kante.
+  Geprüft sind Vue 3.5 und Svelte 5 auf Node 22, 24 und 26 über die
+  Kompatibilitätsliste
+  (`docs/.superpowers/specs/2026-12-23-vue-svelte-shell-sql-design.md`).
+
+- **Shell-Skripte** liest er auf demselben Kern
+  (`internal/code/extract/shell`, `.sh` und `.bash`, Version `shell/1`).
+  Knoten sind die Datei und jede Funktion, in beiden Formen (`f() { … }`,
+  `function f { … }`), immer an der Datei, denn eine Shell-Funktion ist
+  global, wo immer ihre Definition läuft. `source x` und `. x` sind Importe,
+  ebenso ein Skript, das über seinen Pfad oder als Operand von `sh`, `bash`,
+  `dash` oder `ksh` läuft, auch hinter `exec`, `env`, `sudo` und ähnlichen.
+  Die einzige Expansion, die er in einem Pfad liest, ist das eigene
+  Verzeichnis des Skripts (`${0%/*}`, `$(dirname "$0")`,
+  `$(cd "$(dirname "$0")" && pwd)`, dasselbe mit `BASH_SOURCE`, und über
+  eine Variable, die die Datei genau einmal setzt); es steht als Präfix
+  `extract.ScriptDir` im Pfad. Der Resolver
+  (`internal/code/resolve/shell.go`) sucht einen solchen Pfad neben dem
+  Skript; jeder andere relative Pfad gilt von der Wurzel des Repositorys oder
+  vom Verzeichnis des Skripts aus, und nur, wenn genau an einer der beiden
+  Stellen eine Datei liegt: Wo das Skript gestartet wird, sagt es nicht. Ein
+  Aufruf, auch der Handler von `trap`, geht in der Breite über die
+  eingebundenen Dateien, das Skript zuerst; die erste Tiefe mit dem Namen
+  entscheidet, und nur mit genau einem Treffer. Ein Skript, das nur läuft,
+  bietet seinem Aufrufer keine Funktion an. `${ befehl; }` und `${| befehl; }`
+  aus Bash 5.3 und ein `coproc` vor einer Gruppe werden vor dem Parsen in
+  einer Kopie gleicher Länge maskiert, und ab der ersten gebrochenen
+  Anweisung, die eine Funktion verschluckt hat, liest er die Datei Funktion
+  für Funktion neu, ab Zeilen, die in Spalte 0 eine öffnen. Zsh liest er
+  nicht: Die Grammatik verlöre die Datei ab der ersten fremden Form. Geprüft
+  ist Bash 5.3, auf Linux.
+
+- **SQL** liest er in jedem Dialekt nach denselben Regeln
+  (`internal/code/extract/sql`, `.sql`, Version `sql/1`). Die Grammatik
+  kennt nur PostgreSQL und davon wenig, ein Fehler risse die Anweisungen
+  danach mit; sie bekommt darum nie eine ganze Datei. Ein eigener **Scanner**
+  (`internal/code/extract/sql/scan.go`) zerlegt die Datei in Tokens und
+  Anweisungen, auch über `DELIMITER`, `GO`, die Kommandos von psql und die
+  Zeilen eines `COPY … FROM stdin`, und die Definitionen stammen allein aus
+  ihm; die **Grammatik** liest je eine Abfrage
+  (`internal/code/extract/sql/queries.go`). Knoten sind Tabellen, Views (auch
+  materialisierte), Funktionen, Prozeduren, Trigger, Indizes und Typen (auch
+  Domains), benannt ohne Schema; das Schema trägt die `contains`-Kante für
+  den Resolver. Ein `CREATE` in einem Rumpf definiert nichts und verdeckt
+  seinen Namen im Rest des Rumpfs. `references` sind Fremdschlüssel,
+  `ALTER TABLE`, die Tabelle eines Index oder Triggers und jede Tabelle oder
+  View, die eine Abfrage, `INSERT`, `UPDATE`, `DELETE` oder `MERGE` nennt;
+  `calls` sind jeder Name vor der Klammer von Argumenten, `CALL`, `EXEC` und
+  die Funktion eines Triggers. Beide gehen von der Definition darum aus, auch
+  aus einem Rumpf, der als String oder zwischen Dollarzeichen steht, sonst
+  von der Datei. Der Resolver (`internal/code/resolve/sql.go`) vergleicht
+  Namen, wie SQL es tut, ohne Rücksicht auf die Schreibung, solange sie nicht
+  in doppelten Anführungszeichen stehen, und nach Schema nur, wo beide Seiten
+  eines nennen. Zuerst gilt die Datei selbst, dann das Projekt, und nur genau
+  eine Definition ergibt eine Kante: Welche von mehreren Migrationen gilt,
+  steht in keiner Datei. Eine temporäre Tabelle sieht nur ihre eigene Datei.
+  Eine SQL-Version ist hier eine Release-Linie von sqlfluff, geprüft ist 4.6.
+
 Jede Familie löst in einem eigenen Namensindex auf (`familyOf` in
 `internal/code/resolve/resolve.go`): meist ist das eine Sprache, nur
-JavaScript und TypeScript, die einander importieren, teilen sich einen,
+JavaScript, TypeScript, Vue und Svelte, die einander importieren, teilen sich einen,
 ebenso CSS und SCSS. Eine
 Familie löst an der Stelle ihrer ersten Sprache in der sortierten Liste auf,
 damit der Graph einer Familie aus einer Sprache Byte für Byte gleich bleibt;
@@ -487,8 +573,8 @@ das Meta des Graphen listet weiter die einzelnen Sprachen. Über eine
 Sprachgrenze geht ein Godot-Pfad, der eine Datei nennt, die ein anderer
 Extraktor liest (etwa eine `.py`-, `.go`- oder `.cs`-Datei): er landet auf
 deren Dateiknoten. Ebenso landen `<link>` und `<script src>` einer Seite und
-der Stylesheet-Import eines Skripts auf dem Dateiknoten des Stylesheets oder
-Skripts. Eine Datei, die kein Extraktor liest (eine Textur), ergibt
+der Stylesheet-Import eines Skripts oder einer Komponente auf dem Dateiknoten
+des Stylesheets oder Skripts. Eine Datei, die kein Extraktor liest (eine Textur), ergibt
 keine Kante.
 
 Symbol zu Symbol über eine Sprachgrenze geht nur über eine **Brücke**
@@ -746,9 +832,9 @@ stehen in `docs/de/cli-reference.md` unter `loomux ui` und `loomux reindex`.
   Bereich mit genug Aufrufern keinen geänderten Test hat. Die Lane-Namen der
   Spec (`graph-freshness`) wurden dabei ersetzt. Presets haben Go, Python,
   GDScript, C#, C++, Java, PHP, TypeScript (der auch reine JavaScript-Projekte
-  prüft), CSS, HTML und Rust; die Lane läuft je Lauf einmal, in der Wurzel, getragen vom
+  prüft), Vue, Svelte, CSS, HTML, Rust, Shell und SQL; die Lane läuft je Lauf einmal, in der Wurzel, getragen vom
   ranghöchsten aktiven Stack mit Graph-Befehl (go, python, gdscript, csharp, cpp, java, php,
-  typescript, css, html, rust; ein Stack ohne Rang folgt in Byte-Reihenfolge), und `graph = false` unter einem Stack schaltet sie
+  typescript, css, html, rust, vue, svelte, shell, sql; ein Stack ohne Rang folgt in Byte-Reihenfolge), und `graph = false` unter einem Stack schaltet sie
   für das ganze Projekt ab. Testdateien sind `_test.go` und für Python
   `test_*.py`, `*_test.py`, `tests.py`, `conftest.py` und alles unter
   `tests/` oder `test/`, für GDScript `*_test.gd` und alles unter `test/`
@@ -757,15 +843,19 @@ stehen in `docs/de/cli-reference.md` unter `loomux ui` und `loomux reindex`.
   `unittest` (in jeder Schreibung; `Contest.cpp` zählt nicht), für Java alles unter
   `src/test/` und ein Dateiname `*Test`, `*Tests`, `*IT` oder `Test*` (`Contest.java` zählt
   nicht), für PHP ein Dateiname `*Test.php` (`Contest.php` zählt nicht) und alles unter einem
-  Verzeichnis `test` oder `tests` in jeder Schreibung, für JavaScript und
-  TypeScript `*.test.*`, `*.spec.*` und alles unter einem Verzeichnis
+  Verzeichnis `test` oder `tests` in jeder Schreibung, für JavaScript,
+  TypeScript, Vue und Svelte `*.test.*`, `*.spec.*` und alles unter einem Verzeichnis
   `__tests__`, `test` oder `tests` (so geschrieben), für Rust alles unter
   einem Verzeichnis `tests` oder `benches` und eine Datei `tests.rs` oder
-  `test.rs` (`src/tests_util.rs` zählt nicht); Szenen und Ressourcen
+  `test.rs` (`src/tests_util.rs` zählt nicht), für Shell-Skripte `test_*`,
+  `*_test` und alles unter `test` oder `tests`, für SQL alles unter `test` oder
+  `tests`; Szenen und Ressourcen
   (`.tscn`, `.tres`) zählen nur dort,
   `project.godot` nie. Für die Web-Brücken entscheidet eine bestehende
   Regel: `blast.signal` prüft nur Saaten der Art `function` oder `method`,
-  denn nur sie sind Verhalten. Regeln, Elemente und Mixins geben darum das
+  denn nur sie sind Verhalten. Regeln, Elemente, Mixins, die Dateien der
+  Komponenten und in SQL Tabellen, Views, Trigger und Prozeduren (Art
+  `procedure`) geben darum das
   Signal `na` und nie einen Befund, auch wenn sechs Seiten mit
   `class="btn"` der Regel `.btn` sechs sichere Kanten geben; eine
   SCSS-`@function` mit genug Aufrufern und ohne Test gibt einen, wie eine
@@ -802,7 +892,7 @@ das Binary kommt über die üblichen Wege.
   Archiv-Release `archive/parity-recordings`); G5c (GDScript, Szenen,
   Ressourcen), G5d (C++, samt GDExtension) und G5b (JavaScript, JSX,
   TypeScript und TSX) sind gebaut, ebenso HTML, CSS und SCSS mit den
-  Web-Brücken. Der erste
+  Web-Brücken, Vue und Svelte, Shell-Skripte und SQL. Der erste
   Plan, Tree-sitter als WebAssembly über `wazero`, ist verworfen.
 - **Eingebaute Skripte einer Szene** (`[sub_resource type="GDScript"]`) bleiben
   ohne Kante.
@@ -963,6 +1053,55 @@ das Binary kommt über die üblichen Wege.
     Mitgliedsaufruf (`a.b()`) übergibt nichts; Klassen mit
     Vorlagen-Platzhalter (`{{ x }}`) oder `%` (Tailwinds `w-[50%]`)
     entfallen.
+- **Lücken von Vue und Svelte:**
+  - Blöcke in anderen Sprachen (`tsx`, `jsx`, `less`, `sass`, `stylus`,
+    Pug) und eigene Blöcke wie `<i18n>` liest er nicht, ebenso wenig einen
+    Import ohne die Endung der Komponente.
+  - Komponenten, die global registriert sind oder die ein Werkzeug
+    importiert (Nuxt, `unplugin-vue-components`), `<component :is>` und ein
+    Vue-Tag aus einem kleingeschriebenen Wort ergeben keine Kante.
+  - Vue: Methoden eines Options-Objekts haben keinen Knoten, ein Handler, der
+    eine nennt, also keine Kante; auch ein Mitglied (`a.b()`), eine
+    Pfeilfunktion, `v-on:update:x` (`@update:x` liest er), `:class` und
+    Aufrufe in `{{ }}` und anderen Direktiven bleiben ohne.
+  - Svelte: `{#each …}` ohne `as` verliert die Aufrufe seines Ausdrucks, ein
+    Kommentar zwischen den Attributen eines Tags die Attribute bis zum
+    nächsten Wert, eine Klasse in einem Ausdruck (`class={[…]}`) ist keine,
+    und Stores und Runes als Werte ergeben keine Kante.
+  - Aliase aus der Konfiguration von Vite und aus erzeugten Dateien
+    (`.nuxt/`, das `$lib` aus `.svelte-kit/tsconfig.json`) liest der Resolver
+    nicht. Eine Komponente, die sich selbst rendert, bekommt keine Kante auf
+    sich.
+  - Prüfkette: vue-tsc 3.4.4 startet nicht auf TypeScript 7; Jest und biome
+    stehen für beide Stacks in keiner geprüften Kombination.
+- **Lücken von Shell-Skripten:**
+  - Ein Pfad mit einer anderen Variablen, `source -p` und Befehle in einem
+    String (`eval`, `bash -c`) ergeben keine Kante, ebenso eine Funktion, die
+    erst das einbindende Skript oder eine andere von ihm eingebundene Datei
+    definiert, und ein Name, den zwei Dateien derselben Tiefe definieren.
+  - Ein Skript ohne Endung, `.bats` und Zsh liest er nicht.
+  - Eine Funktion mit Syntax, die der Grammatik fehlt, oder neben solcher
+    (`[[ $a =~ (^|:)"$b" ]]`) kann ihren Knoten verlieren; im neu gelesenen
+    Teil gilt das eigene Verzeichnis in einer Variablen nicht.
+  - Prüfkette: Ohne `shellcheck` oder `bats` auf der Maschine ist die Lane
+    eines Checks `unavailable`, nicht rot.
+- **Lücken von SQL:**
+  - Ein Name, den mehrere Dateien definieren (Migrationen), ergibt keine
+    Kante; Aliase, Common Table Expressions und Tabellen, die ein Rumpf
+    selbst anlegt, sind nie ein Ziel.
+  - Als String gebautes SQL (`EXECUTE '…'`), Rümpfe in anderen Sprachen und
+    Tabellen, die nur `COPY`, `GRANT`, `COMMENT`, `DROP`, `TRUNCATE` oder
+    eine Policy nennt, ergeben keine Kante; Spalten, Sequenzen und Schemas
+    haben keinen Knoten.
+  - Ein PL/SQL-Rumpf mit Deklarationen vor seinem `BEGIN` und ein
+    T-SQL-Rumpf ohne `BEGIN … END` enden am ersten `;`: Der Rest zählt zur
+    Datei.
+  - Eine Abfrage mit Syntax, die der Grammatik fehlt, kann Namen daneben
+    verlieren; Abfragen über 100 kB und jenseits der ersten 500 kB einer Datei
+    liest sie nicht. Eine große Datei voller verschiedener Abfragen kostet
+    Sekunden, im Graphen einmal je Änderung, in `check rules` bei jedem Lauf.
+  - Prüfkette: Ohne einen `dialect` in einer Konfiguration von sqlfluff, ohne
+    uv oder ohne Netz ist `lint/sql` `unavailable`.
 - **Eine Python-Klasse als Saat** gibt im Blast das Testsignal `na`: als
   Verhalten zählen nur Funktionen und Methoden, eine Änderung an einer Klasse
   ohne `__init__` läuft darum still durch `blast-audit`.
