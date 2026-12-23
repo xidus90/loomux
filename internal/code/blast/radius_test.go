@@ -375,6 +375,8 @@ func TestIsTestPathPerLanguage(t *testing.T) {
 		"tests/Unit/Helper.php": true, "a/Tests/B.php": true, "test/a.php": true, "src/UserTest.php": true,
 		"Contest.php": false, "src/User.php": false, "src/Testing/A.php": false, "attests/a.php": false,
 		"a/UserTEST.php": false, "a/UserTest.PHP": false, "src/Tests.php": false,
+		// SQL: a directory test or tests.
+		"supabase/tests/a.sql": true, "test/sql/a.sql": true, "db/schema.sql": false, "a_test.sql": false,
 		// JavaScript and TypeScript: *.test.* and *.spec.*, or a directory
 		// __tests__, test or tests, case as written.
 		"a.test.ts": true, "src/a.spec.jsx": true, "__tests__/a.js": true, "src/__tests__/b.tsx": true,

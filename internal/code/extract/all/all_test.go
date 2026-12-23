@@ -17,8 +17,8 @@ func TestLanguagesPutGoFirst(t *testing.T) {
 	for _, l := range all.Languages() {
 		names = append(names, l.Name())
 	}
-	if !reflect.DeepEqual(names, []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "rust", "javascript", "typescript", "css", "scss", "html", "vue", "svelte", "shell"}) {
-		t.Fatalf("Languages() = %v, want [go python gdscript csharp cpp java php rust javascript typescript css scss html vue svelte shell]", names)
+	if !reflect.DeepEqual(names, []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "rust", "javascript", "typescript", "css", "scss", "html", "vue", "svelte", "shell", "sql"}) {
+		t.Fatalf("Languages() = %v, want [go python gdscript csharp cpp java php rust javascript typescript css scss html vue svelte shell sql]", names)
 	}
 }
 
@@ -34,9 +34,9 @@ func TestVersionIsSortedJoin(t *testing.T) {
 	// The stamp every graph of this binary carries: Go's own version, then
 	// Python's with the tree-sitter runtime it parses on (cpp, csharp, css and
 	// gdscript sort before go, html, java, javascript and php between go and
-	// python, rust, scss, shell and svelte between python and typescript, typescript and vue last). A graph
+	// python, rust, scss, shell, sql and svelte between python and typescript, typescript and vue last). A graph
 	// built by a binary that knew Go alone reads as foreign and is rebuilt.
-	if got, want := all.Version(), "cpp/1@"+treesitter.Parser+"+csharp/1@"+treesitter.Parser+"+css/1@"+treesitter.Parser+"+gdscript/10@"+treesitter.Parser+"+"+golang.Version+"+html/1@"+treesitter.Parser+"+java/1@"+treesitter.Parser+"+javascript/1@"+treesitter.Parser+"+php/1@"+treesitter.Parser+"+python/2@"+treesitter.Parser+"+rust/1@"+treesitter.Parser+"+scss/1@"+treesitter.Parser+"+shell/1@"+treesitter.Parser+"+svelte/1@"+treesitter.Parser+"+typescript/1@"+treesitter.Parser+"+vue/1@"+treesitter.Parser; got != want {
+	if got, want := all.Version(), "cpp/1@"+treesitter.Parser+"+csharp/1@"+treesitter.Parser+"+css/1@"+treesitter.Parser+"+gdscript/10@"+treesitter.Parser+"+"+golang.Version+"+html/1@"+treesitter.Parser+"+java/1@"+treesitter.Parser+"+javascript/1@"+treesitter.Parser+"+php/1@"+treesitter.Parser+"+python/2@"+treesitter.Parser+"+rust/1@"+treesitter.Parser+"+scss/1@"+treesitter.Parser+"+shell/1@"+treesitter.Parser+"+sql/1@"+treesitter.Parser+"+svelte/1@"+treesitter.Parser+"+typescript/1@"+treesitter.Parser+"+vue/1@"+treesitter.Parser; got != want {
 		t.Fatalf("Version() = %q, want %q", got, want)
 	}
 }
@@ -56,6 +56,7 @@ func TestForPicksByExtension(t *testing.T) {
 		"web/index.html": "html", "a.htm": "html", "src/App.vue": "vue",
 		"src/App.svelte": "svelte", "src/routes/+page.svelte": "svelte", "src/a.svelte.js": "javascript", "src/a.svelte.ts": "typescript",
 		"ci/gate.sh": "shell", "test/helper.bash": "shell",
+		"db/schema.sql": "sql",
 	} {
 		l, ok := all.For(rel)
 		if !ok || l.Name() != name {
@@ -65,7 +66,7 @@ func TestForPicksByExtension(t *testing.T) {
 	// The extension is matched exactly: the Go toolchain ignores A/B.GO, and
 	// so does the graph. A .pyi stub repeats the module it describes. The
 	// indented .sass and .less are other grammars, .xhtml is XML.
-	for _, rel := range []string{"Makefile", "a/b.go.txt", "A/B.GO", "A/B.PY", "a/b.pyi", "g/A.GD", "g/x.import", "c/Game.CS", "c/Game.csproj", "c/Game.sln", "src/a.c", "src/a.CPP", "a.cpp.txt", "A.JAVA", "a/B.class", "lib.jar", "A.RS", "a.rs.txt", "a.rlib", "Cargo.toml", "A.PHP", "a.phtml", "a.php.txt", "A.JS", "a.TS", "A.VUE", "A.SVELTE", "a.js.map", "A.CSS", "A.SCSS", "a.sass", "a.less", "A.HTML", "a.xhtml", "A.SH", "a.zsh", "a.fish", "a.bats"} {
+	for _, rel := range []string{"Makefile", "a/b.go.txt", "A/B.GO", "A/B.PY", "a/b.pyi", "g/A.GD", "g/x.import", "c/Game.CS", "c/Game.csproj", "c/Game.sln", "src/a.c", "src/a.CPP", "a.cpp.txt", "A.JAVA", "a/B.class", "lib.jar", "A.RS", "a.rs.txt", "a.rlib", "Cargo.toml", "A.PHP", "a.phtml", "a.php.txt", "A.JS", "a.TS", "A.VUE", "A.SVELTE", "a.js.map", "A.CSS", "A.SCSS", "a.sass", "a.less", "A.HTML", "a.xhtml", "A.SH", "a.zsh", "a.fish", "a.bats", "A.SQL", "a.sql.gz", "a.psql"} {
 		if l, ok := all.For(rel); ok {
 			t.Errorf("For(%q) = %s, want no extractor", rel, l.Name())
 		}
@@ -77,7 +78,7 @@ func TestForPicksByExtension(t *testing.T) {
 // keeps the two from drifting: a file the walk lists that no extractor
 // claims would be dropped from the graph without a word.
 func TestExtensionsMatchSourceset(t *testing.T) {
-	want := []string{".bash", ".c++", ".cc", ".cjs", ".cpp", ".cs", ".css", ".cts", ".cxx", ".gd", ".go", ".godot", ".h", ".h++", ".hh", ".hpp", ".htm", ".html", ".hxx", ".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".sh", ".svelte", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid", ".vue"}
+	want := []string{".bash", ".c++", ".cc", ".cjs", ".cpp", ".cs", ".css", ".cts", ".cxx", ".gd", ".go", ".godot", ".h", ".h++", ".hh", ".hpp", ".htm", ".html", ".hxx", ".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".sh", ".sql", ".svelte", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid", ".vue"}
 	if got := all.Extensions(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("all.Extensions() = %v, want %v", got, want)
 	}

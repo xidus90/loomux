@@ -26,6 +26,7 @@ import (
 	"github.com/xidus90/loomux/internal/code/extract/python"
 	"github.com/xidus90/loomux/internal/code/extract/rust"
 	"github.com/xidus90/loomux/internal/code/extract/shell"
+	"github.com/xidus90/loomux/internal/code/extract/sql"
 	"github.com/xidus90/loomux/internal/code/extract/stylesheet"
 	"github.com/xidus90/loomux/internal/code/extract/svelte"
 	"github.com/xidus90/loomux/internal/code/extract/vue"
@@ -39,6 +40,7 @@ func Languages() []extract.Language {
 		vue.Language{},
 		svelte.Language{},
 		shell.Language{},
+		sql.Language{},
 	}
 }
 
