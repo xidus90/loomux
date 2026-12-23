@@ -363,14 +363,16 @@ func candidates(root fs.FS, area string, sig signal) []string {
 		}
 		return nil
 	}
-	entries, err := fs.ReadDir(root, area)
+	dir, glob := path.Split(sig.glob)
+	dir = path.Join(area, dir)
+	entries, err := fs.ReadDir(root, dir)
 	if err != nil {
 		return nil
 	}
 	var hits []string
 	for _, entry := range entries {
-		if ok, _ := path.Match(sig.glob, entry.Name()); ok {
-			hits = append(hits, path.Join(area, entry.Name()))
+		if ok, _ := path.Match(glob, entry.Name()); ok {
+			hits = append(hits, path.Join(dir, entry.Name()))
 		}
 	}
 	return hits

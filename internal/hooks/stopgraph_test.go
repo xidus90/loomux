@@ -463,10 +463,11 @@ message = "base"
 "a.sh" = "echo red\n"
 
 [worktree]
+".loomux/config.toml" = "[verify.shell]\ngraph = false\n"
 "a.sh" = "echo blue\n"
 `
 
-// A stack without a graph table has a graph lane with no command:
+// A stack without a graph lane, here for its switch, has no command for it:
 // not-applicable beside lanes that ran, so the turn ends and the base moves.
 func TestStopWithoutAGraphLanePasses(t *testing.T) {
 	jobs := planned(t)

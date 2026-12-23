@@ -712,7 +712,7 @@ func TestPickSampleFileSkipsUnreadableDirs(t *testing.T) {
 
 // A C++ project with shell scripts is audited for what post-edit runs on an
 // edit: clang-format on the file rather than clang-tidy on the build tree,
-// and shellcheck, whose lane has only a form for one file.
+// and shellcheck on the file rather than on every script.
 func TestBenchmarkRepoAuditsTheEditForms(t *testing.T) {
 	mockFS := fstest.MapFS{
 		"CMakeLists.txt": &fstest.MapFile{Data: []byte("project(p)\n")},
@@ -731,7 +731,7 @@ func TestBenchmarkRepoAuditsTheEditForms(t *testing.T) {
 	for _, a := range audit.Audit {
 		lanes[a.Tool] = a.Lane
 	}
-	if lanes["clang-format"] != "clang-format --dry-run --Werror {file}" || lanes["shellcheck"] != "shellcheck {file}" {
+	if lanes["clang-format"] != "clang-format --dry-run --Werror {file}" || lanes["shellcheck"] != "shellcheck -x -P SCRIPTDIR {file}" {
 		t.Errorf("audited lanes = %q, executed = %q", lanes, audit.ExecutedLanes)
 	}
 }

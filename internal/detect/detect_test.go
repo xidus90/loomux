@@ -298,6 +298,25 @@ func TestWebSignalsAreDetected(t *testing.T) {
 	}
 }
 
+// A script, a Bats suite or shellcheck's configuration names the shell
+// stack; one in the root, or a suite where Bats' projects keep it, makes the
+// root the only area, so that no script is linted twice.
+func TestShellSignalsAreDetected(t *testing.T) {
+	for name, area := range map[string]string{
+		"a.sh": ".", "a.bash": ".", "a.bats": ".", ".shellcheckrc": ".", "test/a.bats": ".", "tests/a.bats": ".",
+		"ci/a.sh": "ci", "ci/a.bats": "ci",
+	} {
+		facts := Detect(fstest.MapFS{name: {}, "ci/b.sh": {}})
+		want := []string{area}
+		if !slices.Contains(facts.Stacks, "shell") || !reflect.DeepEqual(facts.Areas["shell"], want) {
+			t.Errorf("%s: %v %v, want %v", name, facts.Stacks, facts.Areas["shell"], want)
+		}
+	}
+	if got := Detect(fstest.MapFS{"a.zsh": {}, "test/unit/a.bats": {}}).Stacks; len(got) != 0 {
+		t.Errorf("stacks = %v, want none", got)
+	}
+}
+
 // A root composer.json installs one vendor/ for its packages: checked on
 // their own, they would run on that vendor/ side by side.
 func TestARootComposerJSONOwnsItsPackages(t *testing.T) {

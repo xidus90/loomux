@@ -1585,21 +1585,21 @@ func TestPlanLeavesTheGraphKindOutOfAnEdit(t *testing.T) {
 	}
 }
 
-var shellOnly = detect.Facts{Stacks: []string{"shell"}, Areas: map[string][]string{"shell": {"ci"}}}
+// projectTest makes the project stack active: a stack no preset gives a
+// graph lane.
+const projectTest = "[verify.project]\ntest = \"x\"\n"
 
 // A stack without a graph lane has no command for it, and the probe, which
 // costs git calls, is not asked on its behalf.
 func TestPlanDoesNotProbeForAStackWithoutAGraphLane(t *testing.T) {
 	calls := 0
-	jobs, _ := Plan(effFor(t, "", shellOnly), Request{Kinds: []string{"graph"}}, graphEnv(t.TempDir(), true, "", &calls))
-	if names(jobs) != "graph/shell" || jobs[0].Pre != StateNotApplicable || jobs[0].Note != "no command" || calls != 0 {
+	jobs, _ := Plan(effFor(t, projectTest, detect.Facts{}), Request{Kinds: []string{"graph"}}, graphEnv(t.TempDir(), true, "", &calls))
+	if names(jobs) != "graph/project" || jobs[0].Pre != StateNotApplicable || jobs[0].Note != "no command" || calls != 0 {
 		t.Fatalf("%+v, %d probes", jobs, calls)
 	}
 }
 
 var goAndPython = detect.Facts{Stacks: []string{"go", "python"}, Areas: map[string][]string{"go": {"."}, "python": {"."}}}
-
-var goAndShell = detect.Facts{Stacks: []string{"go", "shell"}, Areas: map[string][]string{"go": {"."}, "shell": {"ci"}}}
 
 // graphArgvs are the graph lane's commands as the presets hold them, expanded
 // for env's loomux.
@@ -1633,24 +1633,24 @@ func TestGraphRunsOncePerRun(t *testing.T) {
 	}
 }
 
-// A repository with Go and shell has one stack with a graph lane: its report
-// is the one it had before a second stack could carry the graph, graph/go
-// running and graph/shell without a command.
+// A repository with Go and lanes of its own has one stack with a graph lane:
+// its report is the one it had before a second stack could carry the graph,
+// graph/go running and graph/project without a command.
 func TestGoOnlyGraphPlanUnchanged(t *testing.T) {
 	root := t.TempDir()
 	calls := 0
-	jobs, err := Plan(effFor(t, "", goAndShell), Request{Kinds: []string{"graph"}}, graphEnv(root, true, "", &calls))
+	jobs, err := Plan(effFor(t, projectTest, goOnly), Request{Kinds: []string{"graph"}}, graphEnv(root, true, "", &calls))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if names(jobs) != "graph/go graph/shell" || calls != 1 {
+	if names(jobs) != "graph/go graph/project" || calls != 1 {
 		t.Fatalf("%s, %d probes", names(jobs), calls)
 	}
 	if jobs[0].Pre != "" || !slices.EqualFunc(jobs[0].Argvs, graphArgvs, slices.Equal) {
 		t.Fatalf("graph/go: %+v", jobs[0])
 	}
 	if jobs[1].Pre != StateNotApplicable || jobs[1].Note != "no command" || jobs[1].Area != "." {
-		t.Fatalf("graph/shell: %+v", jobs[1])
+		t.Fatalf("graph/project: %+v", jobs[1])
 	}
 }
 
@@ -1695,10 +1695,9 @@ func factsOf(stacks ...string) detect.Facts {
 	return f
 }
 
-// The carrier follows the rank go, python, gdscript, csharp, cpp, java, php, typescript, css, html, rust, then byte order, not the
+// The carrier follows the rank go, python, gdscript, csharp, cpp, java, php, typescript, css, html, rust, shell, then byte order, not the
 // walk: the jobs stay in byte order, and the carrier may stand later in it.
 func TestGraphCarrierFollowsTheRankNotTheWalk(t *testing.T) {
-	unranked := "[verify.sql.graph]\ncommands = [\"a\"]\n[verify.shell.graph]\ncommands = [\"b\"]\n"
 	covered := func(c string) string { return "graph covered by graph/" + c }
 	for _, c := range []struct {
 		name   string
@@ -1713,11 +1712,11 @@ func TestGraphCarrierFollowsTheRankNotTheWalk(t *testing.T) {
 		{"go beats python beats gdscript", "", []string{"gdscript", "go", "python"},
 			[][3]string{{"graph/gdscript", "not-applicable", covered("go")}, {"graph/go", "", ""},
 				{"graph/python", "not-applicable", covered("go")}}},
-		{"a stack without a graph command does not carry", "[verify.sql.graph]\ncommands = [\"c\"]\n", []string{"shell", "sql"},
-			[][3]string{{"graph/shell", "not-applicable", "no command"}, {"graph/sql", "", ""}}},
+		{"a stack without a graph command does not carry", projectTest, []string{"project", "rust"},
+			[][3]string{{"graph/project", "not-applicable", "no command"}, {"graph/rust", "", ""}}},
 		{"gdscript alone", "", []string{"gdscript"}, [][3]string{{"graph/gdscript", "", ""}}},
-		{"gdscript beats a stack without a rank", "[verify.shell.graph]\ncommands = [\"b\"]\n", []string{"gdscript", "shell"},
-			[][3]string{{"graph/gdscript", "", ""}, {"graph/shell", "not-applicable", covered("gdscript")}}},
+		{"gdscript beats a stack without a rank", "[verify.project.graph]\ncommands = [\"b\"]\n", []string{"gdscript", "project"},
+			[][3]string{{"graph/gdscript", "", ""}, {"graph/project", "not-applicable", covered("gdscript")}}},
 		{"gdscript beats csharp", "", []string{"csharp", "gdscript"},
 			[][3]string{{"graph/csharp", "not-applicable", covered("gdscript")}, {"graph/gdscript", "", ""}}},
 		{"csharp beats cpp", "", []string{"cpp", "csharp"},
@@ -1729,8 +1728,8 @@ func TestGraphCarrierFollowsTheRankNotTheWalk(t *testing.T) {
 		{"php beats typescript", "", []string{"php", "typescript"},
 			[][3]string{{"graph/php", "", ""}, {"graph/typescript", "not-applicable", covered("php")}}},
 		{"typescript alone", "", []string{"typescript"}, [][3]string{{"graph/typescript", "", ""}}},
-		{"typescript beats a stack without a rank", "[verify.shell.graph]\ncommands = [\"b\"]\n", []string{"shell", "typescript"},
-			[][3]string{{"graph/shell", "not-applicable", covered("typescript")}, {"graph/typescript", "", ""}}},
+		{"typescript beats a stack without a rank", "[verify.project.graph]\ncommands = [\"b\"]\n", []string{"project", "typescript"},
+			[][3]string{{"graph/project", "not-applicable", covered("typescript")}, {"graph/typescript", "", ""}}},
 		{"typescript beats css", "", []string{"css", "typescript"},
 			[][3]string{{"graph/css", "not-applicable", covered("typescript")}, {"graph/typescript", "", ""}}},
 		{"css beats html", "", []string{"css", "html"},
@@ -1739,8 +1738,10 @@ func TestGraphCarrierFollowsTheRankNotTheWalk(t *testing.T) {
 			[][3]string{{"graph/project", "not-applicable", covered("rust")}, {"graph/rust", "", ""}}},
 		{"html beats rust", "", []string{"html", "rust"},
 			[][3]string{{"graph/html", "", ""}, {"graph/rust", "not-applicable", covered("html")}}},
-		{"unranked stacks follow in byte order", unranked, []string{"sql", "shell"},
-			[][3]string{{"graph/shell", "", ""}, {"graph/sql", "not-applicable", covered("shell")}}},
+		{"rust beats shell", "", []string{"rust", "shell"},
+			[][3]string{{"graph/rust", "", ""}, {"graph/shell", "not-applicable", covered("rust")}}},
+		{"shell beats a stack without a rank that sorts before it", "[verify.project.graph]\ncommands = [\"b\"]\n", []string{"project", "shell"},
+			[][3]string{{"graph/project", "not-applicable", covered("shell")}, {"graph/shell", "", ""}}},
 	} {
 		calls := 0
 		jobs, err := Plan(effFor(t, c.src, factsOf(c.stacks...)), Request{Kinds: []string{"graph"}}, graphEnv(t.TempDir(), true, "", &calls))
@@ -1753,6 +1754,17 @@ func TestGraphCarrierFollowsTheRankNotTheWalk(t *testing.T) {
 				t.Errorf("%s: job %d = %s %q %q, want %q", c.name, i, j.Name, j.Pre, j.Note, w)
 			}
 		}
+	}
+}
+
+// Stacks outside the rank carry in byte order, behind every ranked one.
+func TestGraphCarrierWithoutARankIsTheFirstInByteOrder(t *testing.T) {
+	rank := carrierRank
+	t.Cleanup(func() { carrierRank = rank })
+	carrierRank = []string{"go"}
+	jobs, err := Plan(effFor(t, "", factsOf("java", "css")), Request{Kinds: []string{"graph"}}, graphEnv(t.TempDir(), true, "", new(int)))
+	if err != nil || names(jobs) != "graph/css graph/java" || jobs[0].Pre != "" || jobs[1].Note != "graph covered by graph/css" {
+		t.Fatalf("%v %+v", err, jobs)
 	}
 }
 
@@ -1825,7 +1837,7 @@ func TestGraphSwitchedOffWithNoOtherCarrierReadsAsBefore(t *testing.T) {
 		want  []string
 	}{
 		{"[verify.go]\ngraph = false\n", goOnly, []string{"graph/go"}},
-		{"[verify.go]\ngraph = false\n", goAndShell, []string{"graph/go", "graph/shell"}},
+		{"[verify.go]\ngraph = false\n" + projectTest, goOnly, []string{"graph/go", "graph/project"}},
 		{"[verify.go]\ngraph = false\n[verify.python]\ngraph = false\n", goAndPython, []string{"graph/go", "graph/python"}},
 	} {
 		calls := 0
