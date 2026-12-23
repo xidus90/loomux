@@ -270,7 +270,7 @@ func Plan(eff Effective, req Request, env PlanEnv) ([]Job, error) {
 // highest first: the first of them with a graph command carries it. A stack
 // outside the list ranks after all of them, and among those the byte order
 // decides.
-var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust", "vue", "svelte", "shell"}
+var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust", "vue", "svelte", "shell", "sql"}
 
 // nodeStacks are the stacks an npm project checks with the same tools, in the
 // order in which they take a lane they share.
@@ -356,7 +356,7 @@ func EditsRules(file string) bool {
 // IsSource says whether the rules read a file as a source: the extractors'
 // extensions, matched exactly as they match them, so A.GD is none.
 func IsSource(rel string) bool {
-	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".vue", ".svelte", ".rs", ".sh", ".bash"}, filepath.Ext(rel))
+	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".vue", ".svelte", ".rs", ".sh", ".bash", ".sql"}, filepath.Ext(rel))
 }
 
 // rootCarrier is the stack whose job of a root kind a check plans: the
@@ -588,6 +588,18 @@ func planJob(eff Effective, req Request, env PlanEnv, kind, stack, area string) 
 			return job, link{}, true, nil
 		}
 		pairs = append(pairs, php...)
+	}
+	if stack == "sql" && slices.ContainsFunc(cmds, func(c string) bool {
+		return strings.Contains(c, "{from:sqlfluff}") && !strings.Contains(c, "--dialect")
+	}) {
+		start := dir
+		if req.File != "" {
+			start = filepath.Join(env.Root, filepath.FromSlash(path.Dir(req.File)))
+		}
+		if !sqlDialect(start) {
+			job.Pre, job.Note = StateUnavailable, "none found: a dialect in .sqlfluff, pyproject.toml, setup.cfg, tox.ini or pep8.ini"
+			return job, link{}, true, nil
+		}
 	}
 	// lists are the files of the placeholders that name each one, by the mark
 	// that holds their place.
@@ -961,6 +973,45 @@ func batchArgv(argv []string, at int, files []string, limit int) [][]string {
 		files = files[n:]
 	}
 	return out
+}
+
+// sqlDialect says whether a sqlfluff configuration in dir or a directory
+// above it names a dialect, without which sqlfluff refuses to run.
+//
+// shortcut: a dialect only a comment in each file or the user's own
+// configuration names is not seen; read those too if a project relies on one.
+func sqlDialect(dir string) bool {
+	for {
+		for _, name := range []string{".sqlfluff", "pyproject.toml", "setup.cfg", "tox.ini", "pep8.ini"} {
+			data, _ := os.ReadFile(filepath.Join(dir, name))
+			if namesDialect(string(data)) {
+				return true
+			}
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return false
+		}
+		dir = up
+	}
+}
+
+// namesDialect says whether sqlfluff's core section of an INI file or of
+// pyproject.toml sets a dialect.
+func namesDialect(config string) bool {
+	core := false
+	for _, line := range strings.Split(config, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			core = line == "[sqlfluff]" || line == "[tool.sqlfluff.core]"
+			continue
+		}
+		if i := strings.IndexAny(line, "=:"); core && i > 0 && strings.TrimSpace(line[:i]) == "dialect" {
+			value := strings.Trim(strings.TrimSpace(line[i+1:]), "\"'")
+			return value != "" && value != "None"
+		}
+	}
+	return false
 }
 
 // configUp says whether one of names lies in dir or a directory above it.

@@ -927,3 +927,31 @@ func TestAVueProjectIsItsPackage(t *testing.T) {
 		}
 	}
 }
+
+// A .sql file means SQL, and sqlfluff's configuration does wherever it reads
+// it. A configured root lints all below it, so it is the only area then.
+func TestSQLSignalsAreDetected(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want []string
+	}{
+		"schema.sql":     {"", []string{"sql"}},
+		".sqlfluff":      {"", []string{"sql", "sqlfluff"}},
+		"pyproject.toml": {"[tool.sqlfluff.core]\n", []string{"python", "sql", "sqlfluff"}},
+		"setup.cfg":      {"[sqlfluff]\n", []string{"sql", "sqlfluff"}},
+		"tox.ini":        {"[sqlfluff:rules]\n", []string{"sql", "sqlfluff"}},
+		"pep8.ini":       {"[sqlfluff]\n", []string{"sql", "sqlfluff"}},
+	} {
+		if got := Detect(fstest.MapFS{name: {Data: []byte(c.body)}}).Stacks; !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: stacks = %v, want %v", name, got, c.want)
+		}
+	}
+	tree := fstest.MapFS{"a.sql": {}, "db/b.sql": {}, "etl/.sqlfluff": {}}
+	if got := Detect(tree).Areas["sql"]; !reflect.DeepEqual(got, []string{".", "db", "etl"}) {
+		t.Errorf("areas = %v", got)
+	}
+	tree[".sqlfluff"] = &fstest.MapFile{}
+	if got := Detect(tree).Areas["sql"]; !reflect.DeepEqual(got, []string{"."}) {
+		t.Errorf("configured root: areas = %v", got)
+	}
+}

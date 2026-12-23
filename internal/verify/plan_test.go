@@ -1695,7 +1695,7 @@ func factsOf(stacks ...string) detect.Facts {
 	return f
 }
 
-// The carrier follows the rank go, python, gdscript, csharp, cpp, java, php, typescript, css, html, rust, vue, svelte, shell, then byte order, not the
+// The carrier follows the rank go, python, gdscript, csharp, cpp, java, php, typescript, css, html, rust, vue, svelte, shell, sql, then byte order, not the
 // walk: the jobs stay in byte order, and the carrier may stand later in it.
 func TestGraphCarrierFollowsTheRankNotTheWalk(t *testing.T) {
 	covered := func(c string) string { return "graph covered by graph/" + c }
@@ -1750,6 +1750,9 @@ func TestGraphCarrierFollowsTheRankNotTheWalk(t *testing.T) {
 			[][3]string{{"graph/rust", "", ""}, {"graph/shell", "not-applicable", covered("rust")}}},
 		{"shell beats a stack without a rank that sorts before it", "[verify.project.graph]\ncommands = [\"b\"]\n", []string{"project", "shell"},
 			[][3]string{{"graph/project", "not-applicable", covered("shell")}, {"graph/shell", "", ""}}},
+		{"shell beats sql", "", []string{"shell", "sql"},
+			[][3]string{{"graph/shell", "", ""}, {"graph/sql", "not-applicable", covered("shell")}}},
+		{"a stack without a rank alone", "[verify.project.graph]\ncommands = [\"b\"]\n", []string{"project"}, [][3]string{{"graph/project", "", ""}}},
 	} {
 		calls := 0
 		jobs, err := Plan(effFor(t, c.src, factsOf(c.stacks...)), Request{Kinds: []string{"graph"}}, graphEnv(t.TempDir(), true, "", &calls))
