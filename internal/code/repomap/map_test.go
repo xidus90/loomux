@@ -264,6 +264,17 @@ func TestBuildNamesECMAScriptByItsLanguage(t *testing.T) {
 	}
 }
 
+// .sh and .bash files count as shell, the name their extractor reports.
+func TestBuildNamesShellByItsLanguage(t *testing.T) {
+	for _, p := range []string{"ci/gate.sh", "test/helper.bash"} {
+		g := &model.Graph{Nodes: []model.Node{{ID: model.NodeID(p), Path: p, Name: p, Kind: model.KindFile}}}
+		m := repomap.Build(g, nil, repomap.Options{})
+		if !slices.Equal(m.Totals.Languages, []string{"shell"}) {
+			t.Errorf("%s: languages = %v, want shell alone", p, m.Totals.Languages)
+		}
+	}
+}
+
 // A .php file counts as php, the name its extractor reports.
 func TestBuildNamesPHPByItsLanguage(t *testing.T) {
 	g := &model.Graph{Nodes: []model.Node{

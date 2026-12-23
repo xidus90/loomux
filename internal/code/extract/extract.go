@@ -185,8 +185,15 @@ type Import struct {
 	// In HTML, "script" is a <script src> and "stylesheet" a <link
 	// rel="stylesheet" href>, the path as written. CSS leaves it "";
 	// SCSS has "use", "forward" and "import" for its three at-rules.
+	// In a shell script, "source" is a sourced file and "run" a script it
+	// runs; a Path that starts with ScriptDir starts in the script's own
+	// directory.
 	Kind string `json:"kind,omitempty"`
 }
+
+// ScriptDir stands for a shell script's own directory at the start of an
+// import's path, whichever idiom the script spells it in.
+const ScriptDir = "${0%/*}"
 
 // RawEdge is an edge whose target is not resolved yet.
 //

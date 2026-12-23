@@ -61,7 +61,7 @@ func TestListTakesGoAndPythonFilesAndNothingElse(t *testing.T) {
 }
 
 func TestExtensionsIsACopy(t *testing.T) {
-	want := []string{".c++", ".cc", ".cjs", ".cpp", ".cs", ".css", ".cts", ".cxx", ".gd", ".go", ".godot", ".h", ".h++", ".hh", ".hpp", ".htm", ".html", ".hxx", ".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid"}
+	want := []string{".bash", ".c++", ".cc", ".cjs", ".cpp", ".cs", ".css", ".cts", ".cxx", ".gd", ".go", ".godot", ".h", ".h++", ".hh", ".hpp", ".htm", ".html", ".hxx", ".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".sh", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid"}
 	first := sourceset.Extensions()
 	if !reflect.DeepEqual(first, want) {
 		t.Fatalf("Extensions() = %v, want %v", first, want)
@@ -138,6 +138,23 @@ func TestListTakesPHPFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := []string{"src/App.php"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// Shell scripts are listed; zsh, Bats suites and scripts without an
+// extension are not.
+func TestListTakesShellFiles(t *testing.T) {
+	root := tree(t, map[string]string{
+		"ci/gate.sh": "", "test/helper.bash": "", "a.zsh": "", "test/a.bats": "", "configure": "#!/bin/sh\n", "A.SH": "",
+		"node_modules/x/a.sh": "",
+	})
+
+	got, err := sourceset.List(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ci/gate.sh", "test/helper.bash"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
