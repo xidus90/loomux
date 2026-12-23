@@ -1,7 +1,7 @@
 /**
  * dsh-loomux-hooks: native DeepSeek Harness hooks backed by loomux.
  *
- * The plugin registers the six harness seams and drives each one through the
+ * The plugin registers the harness seams and drives each one through the
  * loomux hook protocol: the hook entries resolve from the chain, every
  * matching command runs as a real hook process (src/spawn.js), and the exit
  * and JSON dialect decide the seam's answer (src/decision.js). Context, deny,
@@ -15,6 +15,7 @@ import path from 'node:path'
 import { decide, SEAM_EVENTS } from './src/decision.js'
 import { resolveConfig as resolveChain } from './src/config.js'
 import { runHook as runHookImpl } from './src/spawn.js'
+import { watchPath, watchWords } from './src/watch.js'
 
 export { runHookImpl as runHook }
 
@@ -29,6 +30,15 @@ const SEAM_POINTS = {
   stop: 'agent/turn-stopping',
   subagentStart: 'subagent/start',
   subagentStop: 'subagent/end',
+  sessionEnd: 'agent/disposed',
+  postToolUseFailure: 'tools/post-execute',
+  preCompact: 'session/event',
+  postCompact: 'session/event',
+  cwdChanged: 'session/event',
+  teammateIdle: 'agent/status',
+  instructionsLoaded: 'session/event',
+  fileChanged: 'fs/watch',
+  directoryAdded: 'fs/watch',
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000
@@ -97,19 +107,31 @@ function expandPlaceholders(command, cwd) {
   return out
 }
 
+/** Whether an agent runs for another one: it has no session of its own to end or to watch for. */
+function isSubagent(agent) {
+  try {
+    return agent?.session?.header?.origin === 'subagent'
+  } catch {
+    return false // a hostile getter is just an unknown origin
+  }
+}
+
 /**
  * Build the seam handlers. The dependencies are injected so the tests run
  * the real wiring against fakes; apply() passes the real ones. The host
  * process's own directory says nothing about the projects under way, so the
  * chain resolves lazily per session directory and caches what it found.
  *
- * @param {{ runHook: Function, resolveConfig: Function, getAgents?: () => ({ get(id: string): object|undefined }|undefined), logger?: object, config?: { configPath?: string, binary?: string, defaultTimeoutMs?: number } }} deps
+ * @param {{ runHook: Function, resolveConfig: Function, getAgents?: () => ({ get(id: string): object|undefined }|undefined), getFs?: () => object|undefined, logger?: object, config?: { configPath?: string, binary?: string, defaultTimeoutMs?: number } }} deps
  */
-export function createWiring({ runHook: run, resolveConfig, getAgents, logger = {}, config = {} }) {
+export function createWiring({ runHook: run, resolveConfig, getAgents, getFs, logger = {}, config = {} }) {
   const warn = (message) => logger.warn?.(`[${name}] ${message}`)
 
   /** Steer counts per agent run; the stop loop bound lives here. */
   const steers = new Map()
+
+  /** The agents under way by id, each with its last working directory and the switch that ends its watches. */
+  const live = new Map()
 
   /** Hook entries per session directory: by Claude event, in file order, with their file index. */
   const eventMaps = new Map()
@@ -184,7 +206,54 @@ export function createWiring({ runHook: run, resolveConfig, getAgents, logger = 
     agent?.inject?.({ content: [{ type: 'text', text }], source: { kind: 'user' } })
   }
 
+  function steerText(agent, text) {
+    agent?.steer?.({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+  }
+
+  /** Run an observing seam; a FileChanged or PreCompact answer steers. */
+  async function observe(seam, subject, agent, fields) {
+    const { decision } = await runEntries(seam, subject, { ...basePayload(seam, agent), ...fields }, 0, agent)
+    if (decision.kind === 'steer') steerText(agent, decision.reason)
+  }
+
+  /**
+   * Watch the paths one seam's entries name. Each entry watches for itself,
+   * so its matcher only picks paths and never runs against an absolute one.
+   */
+  function watchSeam(seam, agent, signal, fieldsOf) {
+    const cwd = resolveCwd(agent)
+    for (const item of byEventFor(cwd).get(SEAM_EVENTS[seam]) ?? []) {
+      const { paths, patterns } = watchWords(item.hook.matcher)
+      if (patterns.length > 0) warn(`${SEAM_EVENTS[seam]} matcher ${JSON.stringify(item.hook.matcher)}: a pattern names no path, not watched: ${patterns.join(', ')}`)
+      if (paths.length === 0) continue
+      const fs = getFs?.()
+      if (fs === undefined) {
+        warn(`${SEAM_EVENTS[seam]}: the harness offers no filesystem service, nothing is watched`)
+        continue
+      }
+      for (const word of paths) {
+        const report = (error) => warn(`${SEAM_EVENTS[seam]} watch on ${word}: ${error.message}`)
+        void watchPath(fs, word, cwd, signal, async (change) => {
+          const fields = fieldsOf(change)
+          if (fields === undefined) return
+          const decision = await runOne(seam, item, word, { ...basePayload(seam, agent), ...fields }, 0, agent)
+          if (decision.kind === 'steer') steerText(agent, decision.reason)
+        }, report)
+      }
+    }
+  }
+
   async function created(agent) {
+    if (agent?.id !== undefined) {
+      const watches = new AbortController()
+      live.set(agent.id, { agent, cwd: resolveCwd(agent), watches })
+      if (!isSubagent(agent)) {
+        watchSeam('fileChanged', agent, watches.signal, ({ path: file, type, event }) =>
+          type === 'directory' ? undefined : { file_path: file, event })
+        watchSeam('directoryAdded', agent, watches.signal, ({ path: directory, type, event }) =>
+          type === 'directory' && event === 'add' ? { directory_path: directory } : undefined)
+      }
+    }
     const { contexts } = await runEntries('sessionStart', '', basePayload('sessionStart', agent), 0, agent)
     for (const context of contexts) injectText(agent, context)
   }
@@ -210,6 +279,15 @@ export function createWiring({ runHook: run, resolveConfig, getAgents, logger = 
       tool_use_id: exec?.callId ?? '',
       tool_response: toolResponse(result),
     }
+    if (result?.isError === true) {
+      await observe('postToolUseFailure', exec?.name ?? '', exec?.agent, {
+        tool_name: payload.tool_name,
+        tool_input: payload.tool_input,
+        tool_use_id: payload.tool_use_id,
+        error: payload.tool_response,
+        is_interrupt: exec?.signal?.aborted === true,
+      })
+    }
     const { decision, contexts } = await runEntries('postToolUse', exec?.name ?? '', payload, exec?.turn ?? 0, exec?.agent)
     if (decision.kind === 'block') {
       return { kind: 'block', feedback: [{ type: 'text', text: decision.reason ?? 'blocked by loomux hook' }] }
@@ -226,10 +304,7 @@ export function createWiring({ runHook: run, resolveConfig, getAgents, logger = 
     const payload = { ...basePayload('stop', agent), stop_hook_active: count > 1 }
     const { decision } = await runEntries('stop', '', payload, turn ?? 0, agent)
     if (decision.kind === 'steer' && count <= MAX_STOP_STEERS) {
-      agent?.steer?.({
-        content: [{ type: 'text', text: decision.reason ?? 'loomux stop hook' }],
-        source: { kind: 'user' },
-      })
+      steerText(agent, decision.reason ?? 'loomux stop hook')
     }
   }
 
@@ -255,11 +330,62 @@ export function createWiring({ runHook: run, resolveConfig, getAgents, logger = 
     await runEntries('subagentStop', payload.agent_type, payload, 0, agent)
   }
 
-  function forget(agentId) {
-    steers.delete(agentId)
+  /**
+   * React to one committed session record. The harness calls this inside the
+   * append and refuses a nested one, so the hooks — whose audit appends —
+   * start a microtask later; everything read here is read before that.
+   */
+  async function recorded(session, event) {
+    const entry = live.get(session?.id)
+    if (entry === undefined) return
+    const { agent } = entry
+    const data = event?.data
+    if (event?.type === 'compaction/start' || (event?.type === 'compaction/end' && data?.error === undefined)) {
+      // Only a compaction the user asked for runs outside a turn.
+      const trigger = data?.turn === null ? 'manual' : 'auto'
+      await null
+      await observe(event.type === 'compaction/start' ? 'preCompact' : 'postCompact', trigger, agent, { trigger })
+    } else if (event?.type === 'working-directory/change') {
+      const old = entry.cwd
+      entry.cwd = data?.cwd
+      if (old === entry.cwd) return
+      await null
+      await observe('cwdChanged', '', agent, { old_cwd: old, new_cwd: entry.cwd })
+    } else if (event?.type === 'user/message' && data?.source?.kind === 'agent-instructions') {
+      const reason = data.source.baseline === true ? 'session_start' : 'nested_traversal'
+      await null
+      for (const change of data.source.changes ?? []) {
+        if (change.action === 'remove') continue
+        await observe('instructionsLoaded', reason, agent, { file_path: change.path, load_reason: reason })
+      }
+    }
   }
 
-  return { created, preTool, postTool, stop, subagentStart, subagentEnd, forget }
+  async function status(agent, state) {
+    if (state !== 'idle' || !isSubagent(agent)) return
+    await null
+    await observe('teammateIdle', '', agent, { teammate_name: String(agent.id) })
+  }
+
+  /** End an agent: its session's last hook runs while the session still takes records, then the watches close. */
+  async function ended(agent) {
+    steers.delete(agent?.id)
+    const watches = live.get(agent?.id)?.watches
+    live.delete(agent?.id)
+    try {
+      if (!isSubagent(agent)) await observe('sessionEnd', 'other', agent, { reason: 'other' })
+    } finally {
+      watches?.abort()
+    }
+  }
+
+  /** End every watch, for the plugin's own unload. */
+  function close() {
+    live.forEach(({ watches }) => watches.abort())
+    live.clear()
+  }
+
+  return { created, preTool, postTool, stop, subagentStart, subagentEnd, recorded, status, ended, close }
 }
 
 /**
@@ -281,6 +407,13 @@ export function apply(ctx, config = {}, deps = {}) {
       } catch { /* a host that has not opened its agents yet has none for now */ }
       return undefined
     },
+    // Asked for by name, not injected: a harness without a filesystem service still gets its write barrier.
+    getFs: () => {
+      try {
+        return ctx.get?.('fs')
+      } catch { /* the same as no service */ }
+      return undefined
+    },
     logger: ctx.logger ?? {},
     config,
   })
@@ -295,8 +428,13 @@ export function apply(ctx, config = {}, deps = {}) {
   on('agent/turn-stopping', async ({ agent, turn }) => wiring.stop(agent, turn))
   on('subagent/start', async (info) => wiring.subagentStart(info))
   on('subagent/end', async (info) => wiring.subagentEnd(info))
-  on('agent/disposed', ({ agent }) => wiring.forget(agent?.id))
+  on('agent/disposed', async ({ agent }) => wiring.ended(agent))
+  on('agent/status', async ({ agent, status }) => wiring.status(agent, status), { global: true })
+  on('session/event', (session, event) => {
+    wiring.recorded(session, event).catch(error => ctx.logger?.warn?.(`[${name}] ${error.message}`))
+  }, { global: true })
   ctx.effect?.(() => () => {
+    wiring.close()
     for (const dispose of disposers) {
       try {
         dispose()
