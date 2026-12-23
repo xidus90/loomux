@@ -91,10 +91,11 @@ func TestAntigravityEntriesCallTheInstalledBinaryThroughCmd(t *testing.T) {
 	}
 }
 
-// DSH's table is Claude's six events with Claude's timeouts, and the tool
-// matchers are `.*`: DSH's writing and running tools answer to names of
-// their own (write, edit, pwsh), so a matcher of Claude's tool list would
-// let them pass ungated.
+// DSH's table is Claude's six events plus the FileChanged observation, with
+// Claude's timeouts, and the tool matchers are `.*`: DSH's writing and
+// running tools answer to names of their own (write, edit, pwsh), so a
+// matcher of Claude's tool list would let them pass ungated. FileChanged
+// names literal paths, because those are what the plugin watches.
 func TestEntriesDsh(t *testing.T) {
 	for _, b := range []string{Canonical, Checkout} {
 		hook := func(name string) string { return b + " hook " + name + " --host dsh " + claudeRoot }
@@ -107,6 +108,7 @@ func TestEntriesDsh(t *testing.T) {
 			{Event: "Stop", Command: hook("stop") + " --budget 270s", Timeout: 300},
 			{Event: "SubagentStart", Command: hook("subagent-start"), Timeout: 30},
 			{Event: "SubagentStop", Command: hook("subagent-stop"), Timeout: 30},
+			{Event: "FileChanged", Matcher: "_identities.tsv|.loomux/no-verify", Command: hook("file-changed"), Timeout: 10},
 		}
 		got := Entries(hosts.HostDsh, b)
 		if !reflect.DeepEqual(got, want) {

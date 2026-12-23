@@ -404,9 +404,10 @@ func TestTheDshHostFileIsWritten(t *testing.T) {
 		{"Stop", "", 300, "stop"},
 		{"SubagentStart", "", 30, "subagent-start"},
 		{"SubagentStop", "", 30, "subagent-stop"},
+		{"FileChanged", "_identities.tsv|.loomux/no-verify", 10, "file-changed"},
 	}
 	if len(doc.Hooks) != len(want) {
-		t.Fatalf("events = %v, want six", doc.Hooks)
+		t.Fatalf("events = %v, want seven", doc.Hooks)
 	}
 	for _, w := range want {
 		blocks := doc.Hooks[w.event]

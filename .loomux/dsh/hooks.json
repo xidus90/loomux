@@ -67,6 +67,18 @@
           }
         ]
       }
+    ],
+    "FileChanged": [
+      {
+        "matcher": "_identities.tsv|.loomux/no-verify",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${LOCALAPPDATA}/loomux/dev/$(basename \"${CLAUDE_PROJECT_DIR}\")/loomux.exe\" hook file-changed --host dsh --root \"${CLAUDE_PROJECT_DIR}\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

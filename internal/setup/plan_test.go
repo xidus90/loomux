@@ -447,8 +447,8 @@ func TestDshGetsItsHookFile(t *testing.T) {
 	if !strings.HasPrefix(ch.After, "{\n  \"hooks\": {\n") {
 		t.Errorf("not the claude shape:\n%s", ch.After)
 	}
-	if n := strings.Count(ch.After, `--host dsh --root \"${CLAUDE_PROJECT_DIR}\"`); n != 6 {
-		t.Errorf("dsh commands = %d, want 6:\n%s", n, ch.After)
+	if n := strings.Count(ch.After, `--host dsh --root \"${CLAUDE_PROJECT_DIR}\"`); n != 7 {
+		t.Errorf("dsh commands = %d, want 7:\n%s", n, ch.After)
 	}
 	if n := strings.Count(ch.After, `"matcher": ".*"`); n != 2 {
 		t.Errorf("`.*` matchers = %d, want 2:\n%s", n, ch.After)
@@ -460,6 +460,7 @@ func TestDshGetsItsHookFile(t *testing.T) {
 		`hook stop --host dsh --root \"${CLAUDE_PROJECT_DIR}\" --budget 270s`, "\"timeout\": 300\n",
 		`hook subagent-start --host dsh`,
 		`hook subagent-stop --host dsh`,
+		`hook file-changed --host dsh`, "\"timeout\": 10\n",
 	} {
 		if !strings.Contains(ch.After, want) {
 			t.Errorf("hooks.json lacks %q:\n%s", want, ch.After)

@@ -67,6 +67,10 @@ func Entries(host hosts.Host, binary string) []Entry {
 			{Event: "Stop", Command: hook("stop") + " --budget 270s", Timeout: 300},
 			{Event: "SubagentStart", Command: hook("subagent-start"), Timeout: 30},
 			{Event: "SubagentStop", Command: hook("subagent-stop"), Timeout: 30},
+			// The plugin watches the literal paths a matcher names; without one
+			// it would watch nothing. .loomux/state stays out: every hook run
+			// writes there, so watching it would start a process per hook.
+			{Event: "FileChanged", Matcher: "_identities.tsv|.loomux/no-verify", Command: hook("file-changed"), Timeout: 10},
 		}
 	case hosts.HostAntigravity:
 		// agy runs a hook from .agents/, one below the project root. Its
