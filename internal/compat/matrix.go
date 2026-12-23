@@ -22,8 +22,9 @@ type Job struct {
 
 // linuxOnly are the runtimes ci/compat-setup.sh sets up on Linux alone: a
 // Windows runner brings MSVC for C++, which takes none of the fixture's GCC
-// coverage flags.
-var linuxOnly = map[string]bool{"cpp": true}
+// coverage flags, and Git's bash, which is a build of its own: GNU Bash's
+// source does not build there.
+var linuxOnly = map[string]bool{"cpp": true, "bash": true}
 
 // osesOf are the systems an entry runs on, linux first.
 func osesOf(e Entry) []string {

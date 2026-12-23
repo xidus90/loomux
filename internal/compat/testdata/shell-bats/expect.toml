@@ -1,0 +1,33 @@
+stacks = ["shell"]
+edges = [
+  ["main.sh", "imports", "lib/calc.sh"],
+  ["main.sh", "calls", "main.sh#main"],
+  ["main.sh#main", "calls", "lib/calc.sh#twice"],
+]
+
+[lanes]
+lint = "shellcheck -x -P SCRIPTDIR lib/calc.sh main.sh test/calc.bats"
+test = "bats test/calc.bats"
+graph = "{loomux} check graph-fresh"
+
+# A variable nobody reads changes no result; the tripled value is clean code.
+[[break]]
+kind = "lint"
+file = "lib/calc.sh"
+content = '''
+# shellcheck shell=bash
+twice() {
+	unused=1
+	echo "$(($1 * 2))"
+}
+'''
+
+[[break]]
+kind = "test"
+file = "lib/calc.sh"
+content = '''
+# shellcheck shell=bash
+twice() {
+	echo "$(($1 * 3))"
+}
+'''

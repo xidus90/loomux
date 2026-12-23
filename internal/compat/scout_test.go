@@ -314,12 +314,13 @@ func TestParsePre(t *testing.T) {
 		"11.0.0-preview.7": {11, 0}, "11.0.0-rc.2": {11, 0},
 		"26-draft": {26}, "28-ea": {28}, "8.6.0RC5": {8, 6},
 		"27.0.0-alpha.0.0.0": {27}, "27.0.0-alpha.1": {27}, "26.4.0-rc.0": {26, 4},
+		"5.4-alpha": {5, 4}, "5.4-beta": {5, 4}, "5.4-rc1": {5, 4},
 	} {
 		if got, ok := parsePre(s); !ok || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s = %v %v", s, got, ok)
 		}
 	}
-	for _, s := range []string{"1.28", "1.28.1", "", "x1.2rc1", "1rc1", "1.28rc", "4.8-gamma1", "3.16.0a", "26", "26-draft1", "1.28-draft", "28-ea1", "1.28-ea", "27.0.0-alpha", "27-alpha.0"} {
+	for _, s := range []string{"1.28", "1.28.1", "", "x1.2rc1", "1rc1", "1.28rc", "4.8-gamma1", "3.16.0a", "26", "26-draft1", "1.28-draft", "28-ea1", "1.28-ea", "27.0.0-alpha", "27-alpha.0", "5.4-rc", "5.4.1-beta"} {
 		if _, ok := parsePre(s); ok {
 			t.Errorf("%q read as a pre-release", s)
 		}
@@ -950,6 +951,52 @@ func TestScoutProbesTheNextCppStandard(t *testing.T) {
 	// Once 26 is listed, nothing is newer.
 	if got, err := Scout([]Entry{cppEntry("26", "cpp-cmake-gtest", "test")}, up); err != nil || len(got) != 0 {
 		t.Errorf("findings %+v %v", got, err)
+	}
+}
+
+// Bash's releases are the archives of an index page. Its pre-releases come
+// without a number but for the candidates, an archive with patches applied
+// is no version of its own, and nobody is asked about end of support.
+func TestScoutProbesTheNextBash(t *testing.T) {
+	page := func(names ...string) HTTPUpstream {
+		body := ""
+		for _, n := range names {
+			body += `<a href="` + n + `">` + n + "</a>\n"
+		}
+		return HTTPUpstream{Client: &http.Client{Transport: &roundTrip{status: 200, body: body}}}
+	}
+	entry := func(fixture string, kinds ...string) Entry {
+		return Entry{Stack: "shell", Runtime: "bash", Version: "5.3", Fixture: fixture, Kinds: kinds}
+	}
+	entries := []Entry{entry("shell-bats", "lint", "test"), entry("bash-syntax-5.3", "graph")}
+	base := []string{"bash-2.05b.tar.gz", "bash-5.2.37.tar.gz", "bash-5.3-alpha.tar.gz", "bash-5.3-rc2.tar.gz", "bash-5.3.tar.gz",
+		"bash-5.3.tar.gz.sig", "bash-doc-3.2.tar.gz", "bash-5.3-patches/"}
+	if got, err := Scout(entries, page(base...)); err != nil || len(got) != 0 {
+		t.Fatalf("findings %+v %v", got, err)
+	}
+	for _, c := range []struct {
+		names         []string
+		kind, version string
+	}{
+		{[]string{"bash-5.4-alpha.tar.gz"}, "pre", "5.4-alpha"},
+		{[]string{"bash-5.4-beta.tar.gz", "bash-5.4-alpha.tar.gz"}, "pre", "5.4-beta"},
+		{[]string{"bash-5.4-beta.tar.gz", "bash-5.4-rc1.tar.gz"}, "pre", "5.4-rc1"},
+		{[]string{"bash-5.4-rc1.tar.gz", "bash-5.4.tar.gz"}, "new", "5.4"},
+	} {
+		got, err := Scout(entries, page(append(slices.Clone(base), c.names...)...))
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%v: findings %+v %v", c.names, got, err)
+		}
+		f := got[0]
+		if f.Kind != c.kind || f.Version != c.version || f.Line != "shell-bats/bash" || f.Probe.Key() != "shell/bash-"+c.version+"/shell-bats" {
+			t.Errorf("%v: %+v, probe %+v", c.names, f, f.Probe)
+		}
+		if err := check(*f.Probe, references(), true); err != nil {
+			t.Errorf("the probe does not load: %v", err)
+		}
+	}
+	if _, err := Scout(entries, page()); err == nil {
+		t.Error("an empty page passed for one without news")
 	}
 }
 

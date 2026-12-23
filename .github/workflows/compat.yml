@@ -1,6 +1,6 @@
 name: compat
 # Runs the compatibility list (internal/compat/compat.toml) for real: each
-# entry on Linux and Windows (C++ on Linux only, see internal/compat/matrix.go),
+# entry on Linux and Windows (C++ and Bash on Linux only, see internal/compat/matrix.go),
 # with its runtime, addons and tool versions.
 on:
   pull_request:
@@ -155,10 +155,19 @@ jobs:
       matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).css) }}
       linux: ${{ needs.pick.outputs.linux }}
       windows: ${{ needs.pick.outputs.windows }}
+  shell:
+    needs: [pick, plan]
+    if: toJSON(fromJSON(needs.plan.outputs.matrix).shell.include) != '[]'
+    uses: ./.github/workflows/compat-run.yml
+    with:
+      stack: shell
+      matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).shell) }}
+      linux: ${{ needs.pick.outputs.linux }}
+      windows: ${{ needs.pick.outputs.windows }}
   # The required check: green when the plan passed and no stack failed or
   # was cancelled; a skipped stack had nothing to run.
   compat:
-    needs: [plan, go, python, gdscript, csharp, cpp, rust, java, php, typescript, html, css]
+    needs: [plan, go, python, gdscript, csharp, cpp, rust, java, php, typescript, html, css, shell]
     if: always()
     runs-on: ubuntu-24.04
     steps:
