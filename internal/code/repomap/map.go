@@ -80,6 +80,8 @@ func langFromPath(p string) string {
 		return "cpp"
 	case ".html", ".htm":
 		return "html"
+	case ".sh", ".bash":
+		return "shell"
 	default:
 		clean := strings.TrimPrefix(ext, ".")
 		if clean == "" {

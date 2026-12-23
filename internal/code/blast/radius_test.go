@@ -541,6 +541,17 @@ func TestIsTestPathRust(t *testing.T) {
 	}
 }
 
+func TestIsTestPathShell(t *testing.T) {
+	for path, want := range map[string]bool{
+		"test/run.sh": true, "ci/tests/a.sh": true, "test/test_helper.bash": true, "ci/test_gate.sh": true, "ci/gate_test.sh": true, "gate_test.bash": true,
+		"ci/gate.sh": false, "ci/testing.sh": false, "ci/contest.sh": false, "contest/a.sh": false, "ci/latest.sh": false,
+	} {
+		if got := blast.IsTestPath(path); got != want {
+			t.Errorf("IsTestPath(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
 func TestIsTestNode(t *testing.T) {
 	for name, c := range map[string]struct {
 		n    *model.Node

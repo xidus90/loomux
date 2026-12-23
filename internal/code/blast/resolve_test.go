@@ -266,6 +266,21 @@ func TestResolveTakesAStylesheetNameForAFile(t *testing.T) {
 	}
 }
 
+// A name ending in .sh or .bash is a file query, so "sh" never matches a
+// function of that name.
+func TestResolveTakesAShellNameForAFile(t *testing.T) {
+	for _, ext := range []string{"sh", "bash"} {
+		g := &model.Graph{Nodes: []model.Node{
+			{ID: model.NodeID("ci/a." + ext), Path: "ci/a." + ext, Name: "a." + ext, Kind: model.KindFile},
+			{ID: model.NodeID("ci/a." + ext + "#" + ext), Path: "ci/a." + ext, Name: ext, Kind: "function"},
+		}}
+		hits, err := blast.Resolve(g, "a."+ext, "")
+		if err != nil || len(hits) != 1 || hits[0].ID != model.NodeID("ci/a."+ext) {
+			t.Errorf("Resolve(a.%s) = %v, %v; want the file", ext, hits, err)
+		}
+	}
+}
+
 // A name ending in a C++ extension is a file query, so "hh" and "ipp" never
 // match a symbol of that name.
 func TestResolveTakesACppNameForAFile(t *testing.T) {
