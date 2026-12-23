@@ -43,6 +43,11 @@ type Entry struct {
 	// Crates pins Rust crates of the fixture to exact versions: a run builds
 	// with them, and the scout follows them on crates.io.
 	Crates map[string]string `json:"crates,omitempty"`
+	// Packages names npm packages the fixture of a Node entry pins, each at
+	// the exact version of its package.json: the frameworks an entry stands
+	// for. A run installs them, and the scout follows them on the npm
+	// registry, their pre-releases too; only a probe holds one of those.
+	Packages map[string]string `json:"packages,omitempty"`
 	// Held names why the fixture stays below newer versions of its runtime
 	// (its test framework ends there); the scout asks nothing newer for a
 	// held line, another fixture runs those versions.
@@ -118,6 +123,17 @@ var (
 	headerRe  = regexp.MustCompile(`^\s*\[\[\s*entry\s*\]\]`)
 )
 
+// packageRe is an npm package name, scoped or not, and exactRe an exact
+// version of one, a pre-release included. Compiled on first use, like preRe.
+var (
+	packageRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$`)
+	})
+	exactRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$`)
+	})
+)
+
 // parse refuses anything that could pass for supported but is not.
 func parse(data []byte, path string) ([]Entry, error) {
 	if _, err := decodeWatches(data, path); err != nil {
@@ -156,6 +172,11 @@ func decode(data []byte, path string, strict bool) ([]Entry, error) {
 		at := place(path, e.Line)
 		if err := check(*e, refs, strict); err != nil {
 			return nil, fmt.Errorf("%s: %w", at, err)
+		}
+		for _, name := range slices.Sorted(maps.Keys(e.Packages)) {
+			if _, ok := parseVer(e.Packages[name]); !ok {
+				return nil, fmt.Errorf("%s: package %q version %q is a pre-release, which only a probe runs", at, name, e.Packages[name])
+			}
 		}
 		if seen[e.Key()] {
 			return nil, fmt.Errorf("%s: duplicate entry %s", at, e.Key())
@@ -236,6 +257,17 @@ func check(e Entry, refs refs, strict bool) error {
 		}
 		if v, ok := parseVer(e.Crates[name]); !ok || len(v) != 3 {
 			return fmt.Errorf("crate %q version %q is not an exact MAJOR.MINOR.PATCH", name, e.Crates[name])
+		}
+	}
+	if len(e.Packages) > 0 && e.Runtime != "node" {
+		return fmt.Errorf("packages are npm's; %s runs on %s", e.Stack, e.Runtime)
+	}
+	for _, name := range slices.Sorted(maps.Keys(e.Packages)) {
+		if !packageRe().MatchString(name) {
+			return fmt.Errorf("package %q is no npm package name", name)
+		}
+		if !exactRe().MatchString(e.Packages[name]) {
+			return fmt.Errorf("package %q version %q is not an exact MAJOR.MINOR.PATCH", name, e.Packages[name])
 		}
 	}
 	if _, err := fs.Stat(fixtures, "testdata/"+e.Fixture); strict && err != nil {
