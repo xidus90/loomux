@@ -35,15 +35,16 @@ const maxFileBytes = 1_000_000
 // the graph either. .cs is C#. .c++, .cc, .cpp, .cxx, .h, .h++, .hh, .hpp,
 // .hxx, .inl, .ipp and .tpp are C++; .c is not, the graph leaves C alone. .java
 // is Java, .php PHP, .rs Rust. .js, .mjs, .cjs and .jsx are JavaScript, .ts,
-// .mts, .cts and .tsx TypeScript. .html and .htm are HTML. .css is CSS and .scss SCSS;
-// the indented .sass and .less are not read. .sh and .bash are shell scripts. .godot, .tres and .tscn are the
+// .mts, .cts and .tsx TypeScript. .html and .htm are HTML, .vue is Vue. .css
+// is CSS and .scss SCSS; the indented .sass and .less are not read. .sh and
+// .bash are shell scripts. .godot, .tres and .tscn are the
 // project file, resources and scenes of a Godot project, read with its
 // scripts, and .uid the uid Godot 4.4 keeps beside a script. A literal and
 // nothing parsed: see the package comment for why it is not taken from
 // extract/all.
 var extensions = []string{
 	".bash", ".c++", ".cc", ".cjs", ".cpp", ".cs", ".css", ".cts", ".cxx", ".gd", ".go", ".godot", ".h", ".h++", ".hh", ".hpp", ".htm", ".html", ".hxx",
-	".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".sh", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid",
+	".inl", ".ipp", ".java", ".js", ".jsx", ".mjs", ".mts", ".php", ".py", ".rs", ".scss", ".sh", ".tpp", ".tres", ".ts", ".tscn", ".tsx", ".uid", ".vue",
 }
 
 // Extensions is a copy of the extensions the walk takes, so no caller can

@@ -123,22 +123,12 @@ func file(lang *gts.Language, rel, source string, read func(lang, rel, source st
 			parts[i].Exports = append(p.Exports, globals(p.Nodes, x.classic)...)
 		}
 	}
-	// A part's definitions keep their bodies on their own nodes; the
-	// elements, which may span the whole page, do not count.
-	covered := map[int]bool{}
-	for _, p := range parts {
-		for _, n := range p.Nodes {
-			from, to, _ := n.Span.Lines()
-			for i := from; i <= to; i++ {
-				covered[i] = true
-			}
-		}
-	}
 	return extract.Result{
-		Path:        rel,
-		Language:    "html",
-		Imports:     x.imports,
-		Nodes:       append([]model.Node{extract.FileNode(rel, source, covered)}, x.nodes...),
+		Path:     rel,
+		Language: "html",
+		Imports:  x.imports,
+		// The elements, which may span the whole page, cover nothing.
+		Nodes:       append([]model.Node{extract.FileNode(rel, source, embed.Covered(parts))}, x.nodes...),
 		Edges:       slices.Concat(x.contains, x.importEdges, x.handoffs),
 		ParseErrors: doc.ParseErrors(),
 		Exports:     x.exports,

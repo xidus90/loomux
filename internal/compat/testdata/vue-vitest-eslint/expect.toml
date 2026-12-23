@@ -1,0 +1,120 @@
+stacks = ["vue", "typescript"]
+variants = ["tsconfig-app", "vue-tsc"]
+# The layout create-vue writes: a tsconfig.json that references
+# tsconfig.app.json, which holds the @/ alias. Components import each other,
+# a TypeScript test and a JavaScript module import components, and one
+# component imports the JavaScript module.
+edges = [
+  ["test/app.test.ts", "imports", "src/App.vue"],
+  ["src/label.js", "imports", "src/components/CounterCard.vue"],
+  ["src/App.vue", "imports", "src/label.js"],
+  ["src/App.vue", "imports", "src/components/CounterCard.vue"],
+  ["src/App.vue", "references", "src/components/CounterCard.vue"],
+  ["src/App.vue", "calls", "src/App.vue#show"],
+  ["src/App.vue#show", "calls", "src/label.js#label"],
+  ["src/components/CounterCard.vue", "calls", "src/components/CounterCard.vue#add"],
+  ["src/components/CounterCard.vue", "references", "src/components/CounterCard.vue#.counter"],
+]
+
+[lanes]
+lint = "npx eslint ."
+types = "npx vue-tsc --build"
+test = "npx vitest run --coverage --coverage.reporter=lcov"
+coverage = "{loomux} check linecov --report coverage/lcov.info"
+graph = "{loomux} check graph-fresh"
+
+# Each break sits in a component and leaves the other kinds green. The lint
+# break is a v-for without a key, a rule of eslint-plugin-vue; the types
+# break calls a string method on a number in the template, on a path the
+# test does not take.
+[[break]]
+kind = "lint"
+file = "src/components/CounterCard.vue"
+content = '''
+<script setup lang="ts">
+import { ref } from "vue";
+
+const { start = 0 } = defineProps<{ start?: number }>();
+const emit = defineEmits<{ change: [value: number] }>();
+const count = ref(start);
+
+function add() {
+  count.value += 1;
+  emit("change", count.value);
+}
+</script>
+
+<template>
+  <button v-for="n in 1" class="counter" @click="add">{{ count * n }}</button>
+</template>
+'''
+
+[[break]]
+kind = "types"
+file = "src/components/CounterCard.vue"
+content = '''
+<script setup lang="ts">
+import { ref } from "vue";
+
+const { start = 0 } = defineProps<{ start?: number }>();
+const emit = defineEmits<{ change: [value: number] }>();
+const count = ref(start);
+
+function add() {
+  count.value += 1;
+  emit("change", count.value);
+}
+</script>
+
+<template>
+  <button class="counter" :title="count.trim?.()" @click="add">{{ count }}</button>
+</template>
+'''
+
+[[break]]
+kind = "test"
+file = "src/components/CounterCard.vue"
+content = '''
+<script setup lang="ts">
+import { ref } from "vue";
+
+const { start = 0 } = defineProps<{ start?: number }>();
+const emit = defineEmits<{ change: [value: number] }>();
+const count = ref(start);
+
+function add() {
+  count.value += 2;
+  emit("change", count.value);
+}
+</script>
+
+<template>
+  <button class="counter" @click="add">{{ count }}</button>
+</template>
+'''
+
+[[break]]
+kind = "coverage"
+file = "src/components/CounterCard.vue"
+content = '''
+<script setup lang="ts">
+import { ref } from "vue";
+
+const { start = 0 } = defineProps<{ start?: number }>();
+const emit = defineEmits<{ change: [value: number] }>();
+const count = ref(start);
+
+function add() {
+  count.value += 1;
+  emit("change", count.value);
+}
+
+function untested() {
+  count.value = 0;
+}
+</script>
+
+<template>
+  <button class="counter" @click="add" @keyup="untested">{{ count }}</button>
+</template>
+'''

@@ -866,3 +866,36 @@ func TestARootCargoManifestOwnsItsMembers(t *testing.T) {
 		t.Errorf("with a root manifest: %v", got)
 	}
 }
+
+// A Vue project is the package that names vue (or nuxt, which brings it) and
+// holds a component, wherever below it the component lies; the component's
+// own directory is no area.
+func TestAVueProjectIsItsPackage(t *testing.T) {
+	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
+	for name, c := range map[string]struct {
+		tree  fstest.MapFS
+		vue   []string
+		extra []string
+	}{
+		"vue in src":          {fstest.MapFS{"package.json": file(`{"dependencies": {"vue": "3"}}`), "src/App.vue": file("")}, []string{"."}, nil},
+		"nuxt below the root": {fstest.MapFS{"web/package.json": file(`{"dependencies": {"nuxt": "4"}}`), "web/app/pages/a.vue": file("")}, []string{"web"}, nil},
+		"no component":        {fstest.MapFS{"package.json": file(`{"dependencies": {"vue": "3"}}`), "node_modules/x/A.vue": file("")}, nil, nil},
+		"vue-router":          {fstest.MapFS{"package.json": file(`{"name": "vue-router"}`), "A.vue": file("")}, nil, nil},
+		"nested member":       {fstest.MapFS{"package.json": file(`{"dependencies": {"vue": "3"}}`), "app/package.json": file(`{"dependencies": {"vue": "3"}}`), "app/A.vue": file("")}, []string{"app"}, nil},
+		"create-vue": {fstest.MapFS{"package.json": file(`{"dependencies": {"vue": "3"}, "devDependencies": {"vue-tsc": "3"}}`),
+			"tsconfig.json": file("{}"), "tsconfig.app.json": file("{}"), "src/App.vue": file("")}, []string{"."}, []string{"tsconfig-app", "typescript", "vue-tsc"}},
+	} {
+		facts := Detect(c.tree)
+		if !reflect.DeepEqual(facts.Areas["vue"], c.vue) {
+			t.Errorf("%s: vue in %v, want %v", name, facts.Areas["vue"], c.vue)
+		}
+		for _, s := range c.extra {
+			if !slices.Contains(facts.Stacks, s) {
+				t.Errorf("%s: stacks %v without %s", name, facts.Stacks, s)
+			}
+		}
+		if c.vue != nil && len(facts.Ambiguous) != 0 && name != "nested member" {
+			t.Errorf("%s: asks %v", name, facts.Ambiguous)
+		}
+	}
+}

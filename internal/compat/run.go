@@ -18,6 +18,7 @@ import (
 
 	"github.com/xidus90/loomux/internal/code/model"
 	"github.com/xidus90/loomux/internal/code/query"
+	"github.com/xidus90/loomux/internal/verify"
 )
 
 // LaneResult is how one lane of a check ended: its name (<kind>/<stack>),
@@ -480,7 +481,8 @@ func applyBreak(dir string, b *Break) error {
 	return errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(b.Content), 0o644))
 }
 
-// judge holds each lane to ok, and each kind to a lane that ran. In a run of
+// judge holds each lane to ok, and each kind to a lane that ran; one that
+// stands aside for another stack's lane is neither. In a run of
 // a break, its kind and those it also breaks must end failed, in its stack's
 // lanes alone when it names one, and a lane behind them may be blocked; only
 // a red lane blocks, and any other red is a line of its own.
@@ -489,6 +491,7 @@ func judge(results []LaneResult, kinds []string, b *Break) []string {
 	if b != nil {
 		broken = append([]string{b.Kind}, b.Also...)
 	}
+	results = slices.DeleteFunc(slices.Clone(results), func(r LaneResult) bool { return r.State == string(verify.StateNotApplicable) })
 	var lines []string
 	for _, k := range kinds {
 		if !slices.ContainsFunc(results, func(r LaneResult) bool { return kindOf(r) == k }) {

@@ -17,6 +17,7 @@ import (
 	"github.com/xidus90/loomux/internal/code/extract/rust"
 	"github.com/xidus90/loomux/internal/code/extract/shell"
 	"github.com/xidus90/loomux/internal/code/extract/stylesheet"
+	"github.com/xidus90/loomux/internal/code/extract/vue"
 	"github.com/xidus90/loomux/internal/gitenv"
 	"github.com/xidus90/loomux/internal/verify/linecov"
 )
@@ -328,9 +329,9 @@ func TestContentExtsCoverTheEcmascriptExtractors(t *testing.T) {
 	}
 }
 
-// The rules read what the HTML and stylesheet extractors take.
+// The rules read what the HTML, stylesheet and Vue extractors take.
 func TestContentExtsCoverTheWebExtractors(t *testing.T) {
-	for _, e := range slices.Concat(html.Language{}.Extensions(), stylesheet.CSS{}.Extensions(), stylesheet.SCSS{}.Extensions()) {
+	for _, e := range slices.Concat(html.Language{}.Extensions(), stylesheet.CSS{}.Extensions(), stylesheet.SCSS{}.Extensions(), vue.Language{}.Extensions()) {
 		if !wantsContent("x" + e) {
 			t.Errorf("%s is not read", e)
 		}

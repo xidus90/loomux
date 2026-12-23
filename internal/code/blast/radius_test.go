@@ -379,6 +379,8 @@ func TestIsTestPathPerLanguage(t *testing.T) {
 		// __tests__, test or tests, case as written.
 		"a.test.ts": true, "src/a.spec.jsx": true, "__tests__/a.js": true, "src/__tests__/b.tsx": true,
 		"test/a.mjs": true, "tests/a.cts": true, "a/b.test.mts": true, "c.spec.cjs": true,
+		// A Vue component follows the same names.
+		"src/A.spec.vue": true, "tests/Harness.vue": true, "src/A.vue": false, "src/Latest.vue": false,
 		"latest.js": false, "contest.ts": false, "src/test-utils.ts": false, "a.tests.ts": false, "Test/a.js": false,
 		"a.TEST.js": false, "attest/a.js": false,
 		"a.ts": false, "TEST_X.PY": false, "A_TEST.GO": false,

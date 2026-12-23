@@ -143,6 +143,21 @@ func TestABreakThatAlsoBreaksAnotherKindIsRed(t *testing.T) {
 	}
 }
 
+// A lane that stands aside for another stack's of the same kind is no
+// deviation, and no proof that the kind ran.
+func TestALaneThatStandsAsideIsNoVerdict(t *testing.T) {
+	results := []LaneResult{{Lane: "lint/typescript", State: "not-applicable"}, {Lane: "lint/vue", State: "ok"}}
+	if got := judge(results, []string{"lint"}, nil); len(got) != 0 {
+		t.Fatalf("judge = %q", got)
+	}
+	if got := judge(results[:1], []string{"lint"}, nil); !slices.Equal(got, []string{"lint: no lane ran"}) {
+		t.Fatalf("judge = %q", got)
+	}
+	if len(results) != 2 || results[1].Lane != "lint/vue" {
+		t.Fatalf("judge changed its input: %v", results)
+	}
+}
+
 // A break may name kinds it turns red as well: a compile error fails Gradle's
 // checkstyle tasks, which compile first. Those must fail too.
 func TestABreakHoldsTheKindsItAlsoBreaksToFailed(t *testing.T) {

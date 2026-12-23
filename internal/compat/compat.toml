@@ -4,7 +4,8 @@
 # Addon names are rows of verify's frameworks.toml, tool names are the tools
 # the stack's presets bring; versions are given without a leading "v". An
 # entry whose fixture stays below newer versions on purpose says why in
-# held; the scout then asks nothing newer for it.
+# held; the scout then asks nothing newer for it. packages names the npm
+# packages a Node entry stands for, at the versions its fixture pins.
 
 [[entry]]
 stack = "gdscript"
@@ -519,6 +520,44 @@ runtime = "node"
 version = "26"
 fixture = "ts7-vitest"
 kinds = ["types", "test", "coverage", "graph"]
+
+# Vue is a package of the project, which packages names for the scout to
+# follow: vue-vitest-eslint pins 3.5.48 with vue-tsc
+# 3.4.4, ESLint 10.17.0 with eslint-plugin-vue 10.14.0, and Vitest 5.1.2 on
+# Vite 8.4.5. vue-tsc runs on TypeScript 6.0.3; it does not start on 7.
+# 3.5 is the one line Vue maintains, so its lock follows it and the fixture
+# of its syntax runs on the newest Node line alone.
+
+[[entry]]
+stack = "vue"
+runtime = "node"
+version = "22"
+fixture = "vue-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { vue = "3.5.48" }
+
+[[entry]]
+stack = "vue"
+runtime = "node"
+version = "24"
+fixture = "vue-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { vue = "3.5.48" }
+
+[[entry]]
+stack = "vue"
+runtime = "node"
+version = "26"
+fixture = "vue-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { vue = "3.5.48" }
+
+[[entry]]
+stack = "vue"
+runtime = "node"
+version = "26"
+fixture = "vue-syntax-3.5"
+kinds = ["graph"]
 
 # HTML and CSS run on Node, their linters through npx at the pins of
 # verify's presets, as a lockfile would pin them elsewhere: html-validate

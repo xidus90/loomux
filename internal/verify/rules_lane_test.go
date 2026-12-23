@@ -102,7 +102,7 @@ func TestRulesOnEdit(t *testing.T) {
 func TestEditsRules(t *testing.T) {
 	for file, want := range map[string]bool{
 		"a.go": true, "x/y.PY": false, "A.GD": false, "z.gd": true, ".loomux/config.toml": true,
-		"a.cs": true, "a.cpp": true, "A.java": true, "B.JAVA": false, "A.php": true, "B.PHP": false, "a.js": true, "b.mjs": true, "c.cjs": true, "d.jsx": true, "e.ts": true, "f.mts": true, "a.cts": true, "g.tsx": true, "H.TS": false, "b/c.HPP": false, "d.hh": true, "e.ipp": true, "f.c": false,
+		"a.cs": true, "a.cpp": true, "A.java": true, "B.JAVA": false, "A.php": true, "B.PHP": false, "a.js": true, "b.mjs": true, "c.cjs": true, "d.jsx": true, "e.ts": true, "f.mts": true, "a.cts": true, "g.tsx": true, "H.TS": false, "I.vue": true, "b/c.HPP": false, "d.hh": true, "e.ipp": true, "f.c": false,
 		"ci/a.sh": true, "b.bash": true, "c.bats": false, "d.zsh": false, "a.md": false, "go.mod": false, "sub/.loomux/config.toml": false, "a.toml": false,
 	} {
 		if EditsRules(file) != want {

@@ -206,6 +206,7 @@ func (e PlanEnv) godotFor(dir string) (bin string, pre State, note string) {
 // carries it, wherever it stands in the walk, and every other stack with one
 // stands aside with a note naming that stack -- unless one stack's table
 // switches the kind off, which switches it off for the whole project. The
+// stacks of nodeStacks share their lanes per area (nodeNote). The
 // rules kind exists only in a project with a [rules] table.
 func Plan(eff Effective, req Request, env PlanEnv) ([]Job, error) {
 	jobs := []Job{}
@@ -236,6 +237,8 @@ func Plan(eff Effective, req Request, env PlanEnv) ([]Job, error) {
 					note = kind + " switched off under [verify." + off + "]"
 				case isRootKind(kind) && carrier != "" && carrier != t.stack && hasCommand(eff, req, t.stack, area, kind):
 					note = kind + " covered by " + kind + "/" + carrier
+				default:
+					note = nodeNote(eff, req, env, kind, t.stack, area)
 				}
 				if note != "" {
 					job := baseJob(eff, env, kind, t.stack, area)
@@ -267,7 +270,50 @@ func Plan(eff Effective, req Request, env PlanEnv) ([]Job, error) {
 // highest first: the first of them with a graph command carries it. A stack
 // outside the list ranks after all of them, and among those the byte order
 // decides.
-var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust", "shell"}
+var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust", "vue", "shell"}
+
+// nodeStacks are the stacks an npm project checks with the same tools, in the
+// order in which they take a lane they share.
+var nodeStacks = []string{"vue", "typescript"}
+
+// nodeNote says why a Node stack's lane stands aside in an area it shares
+// with another, "" when it runs. ESLint, the test runner and its coverage take
+// the whole area, so one stack runs them for all: the first whose table shapes
+// the lane, else the first of nodeStacks; test and coverage go together,
+// since the one measures for the other. A component stack's type checker
+// reads the .ts files too, so tsc rests where one is there to run. A lane the
+// stack's own table shapes always runs. An edit has one stack, its file's.
+func nodeNote(eff Effective, req Request, env PlanEnv, kind, stack, area string) string {
+	shaped := func(s string, kinds ...string) bool {
+		return slices.ContainsFunc(kinds, func(k string) bool { return eff.Lanes(s, area)[k].Origin == "config" })
+	}
+	if req.Scope != ScopeCheck || isRootKind(kind) || !slices.Contains(nodeStacks, stack) || shaped(stack, kind) {
+		return ""
+	}
+	beside := slices.DeleteFunc(slices.Clone(nodeStacks), func(s string) bool { return !slices.Contains(eff.Areas[s], area) })
+	owner := beside[0]
+	if kind == "types" {
+		if owner == "typescript" || stack != "typescript" || !hasCommand(eff, req, owner, area, kind) ||
+			!env.foundAll(filepath.Join(env.Root, area), eff.Lanes(owner, area)[kind].Lane.WhenFound) {
+			return ""
+		}
+	} else {
+		group := []string{kind}
+		if kind != "lint" {
+			group = []string{"test", "coverage"}
+		}
+		if i := slices.IndexFunc(beside, func(s string) bool { return shaped(s, group...) }); i >= 0 {
+			owner = beside[i]
+		}
+	}
+	switch {
+	case owner == stack:
+		return ""
+	case eff.Lanes(owner, area)[kind].Lane.Off:
+		return kind + " switched off under [verify." + owner + "]"
+	}
+	return kind + " covered by " + baseJob(eff, env, kind, owner, area).Name
+}
 
 // isRootKind says the kind belongs to the repository root: it runs once, not
 // once per stack and area.
@@ -306,7 +352,7 @@ func EditsRules(file string) bool {
 // IsSource says whether the rules read a file as a source: the extractors'
 // extensions, matched exactly as they match them, so A.GD is none.
 func IsSource(rel string) bool {
-	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".rs", ".sh", ".bash"}, filepath.Ext(rel))
+	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".vue", ".rs", ".sh", ".bash"}, filepath.Ext(rel))
 }
 
 // rootCarrier is the stack whose job of a root kind a check plans: the
@@ -498,7 +544,7 @@ func planJob(eff Effective, req Request, env PlanEnv, kind, stack, area string) 
 	// The measuring form may need what the coverage lane waits for, such as
 	// vitest's coverage provider: without it the test runs as it would alone.
 	measuring := kind == "test" && r.Lane.Measuring != "" && slices.Contains(req.Kinds, "coverage") &&
-		!slices.ContainsFunc(eff.Lanes(stack, area)["coverage"].Lane.WhenFound, func(p string) bool { return !env.found(dir, []string{p}) })
+		env.foundAll(dir, eff.Lanes(stack, area)["coverage"].Lane.WhenFound)
 	if measuring {
 		cmds = []string{r.Lane.Measuring}
 	}

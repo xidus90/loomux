@@ -49,6 +49,22 @@ func Parts(rel, source string, parts []Part, minted map[string]bool, read func(l
 	return out, nil
 }
 
+// Covered are the 1-based lines the definitions of parts span: those keep
+// their bodies on their own nodes and out of the file node's
+// (extract.FileNode).
+func Covered(parts []extract.Result) map[int]bool {
+	covered := map[int]bool{}
+	for _, p := range parts {
+		for _, n := range p.Nodes {
+			from, to, _ := n.Span.Lines()
+			for i := from; i <= to; i++ {
+				covered[i] = true
+			}
+		}
+	}
+	return covered
+}
+
 // remint gives every node of part an id not yet in minted, and points its
 // edges and offers at the new ids.
 func remint(part *extract.Result, minted map[string]bool) {

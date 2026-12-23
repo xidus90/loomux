@@ -423,6 +423,13 @@ commands = ["npx biome check ."]
 on_file = ["npx biome check {file}"]
 when_found = ["node_modules/.bin/biome"]
 
+# tsc cannot read what a .ts file imports from a component; vue-tsc can.
+[[stack.typescript.variant]]
+when = "vue-tsc"
+[stack.typescript.variant.types]
+commands = ["npx vue-tsc --noEmit"]
+when_found = ["./tsconfig.json", "node_modules/.bin/vue-tsc"]
+
 # Jest replaces vitest where the area names it. --ci fails on a missing
 # snapshot instead of writing it; jest's default provider honours istanbul
 # ignore, which linecov's nyc profile reads from the same report.
@@ -466,8 +473,64 @@ commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached -
 commands = ["{loomux} check rules --cached"]
 on_file  = ["{loomux} check rules"]
 
+# A Vue project's tools are JavaScript's; where the area is a typescript
+# stack too, the plan runs each lane for one of the two alone.
+[stack.vue]
+tests_when = ["*.test.*", "*.spec.*", "__tests__/"]
+
+[stack.vue.lint]
+commands = ["npx eslint ."]
+on_file = ["npx eslint --cache {file}"]
+when_found = ["node_modules/.bin/eslint"]
+
+[[stack.vue.variant]]
+when = "biome"
+[stack.vue.variant.lint]
+commands = ["npx biome check ."]
+on_file = ["npx biome check {file}"]
+when_found = ["node_modules/.bin/biome"]
+
+[[stack.vue.variant]]
+when = "jest"
+[stack.vue.variant.test]
+commands = ["npx jest --ci"]
+measuring = "npx jest --ci --coverage --coverageReporters=lcov"
+when_found = ["node_modules/.bin/jest"]
+[stack.vue.variant.coverage]
+commands = ["{loomux} check linecov --report coverage/lcov.info"]
+measure = "npx jest --ci --coverage --coverageReporters=lcov"
+after = "test"
+when_found = ["node_modules/.bin/jest"]
+
+# create-vue and create-vite write a tsconfig.json that only references
+# tsconfig.app.json: without --build no file of the project is checked.
+[[stack.vue.variant]]
+when = "tsconfig-app"
+[stack.vue.variant.types]
+commands = ["npx vue-tsc --build"]
+when_found = ["./tsconfig.json", "node_modules/.bin/vue-tsc"]
+
 [stack.vue.types]
 commands = ["npx vue-tsc --noEmit"]
+when_found = ["./tsconfig.json", "node_modules/.bin/vue-tsc"]
+
+[stack.vue.test]
+commands = ["npx vitest run"]
+measuring = "npx vitest run --coverage --coverage.reporter=lcov"
+when_found = ["node_modules/.bin/vitest", "package.json:vitest"]
+
+[stack.vue.coverage]
+commands = ["{loomux} check linecov --report coverage/lcov.info"]
+measure = "npx vitest run --coverage --coverage.reporter=lcov"
+after = "test"
+when_found = ["node_modules/.bin/vitest", "package.json:vitest", "node_modules/@vitest/coverage-v8/package.json"]
+
+[stack.vue.graph]
+commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached --threshold 5"]
+
+[stack.vue.rules]
+commands = ["{loomux} check rules --cached"]
+on_file  = ["{loomux} check rules"]
 
 [stack.svelte.types]
 commands = ["npx svelte-check"]
