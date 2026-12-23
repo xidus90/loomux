@@ -19,9 +19,9 @@ harness loads.
 go run ./cmd/loomux init --yes --hosts=dsh
 ```
 
-`init` writes `.loomux/dsh/hooks.json`: one entry per event with the matcher
-`.*` and an absolute path to the loomux binary, in the Claude `settings.json`
-dialect. Once the file exists, a plain `loomux init` maintains it like every
+`init` writes `.loomux/dsh/hooks.json`: one entry per event with the path to
+the loomux binary, in the Claude `settings.json` dialect. The tool events
+carry the matcher `.*`, `FileChanged` the two files it watches. Once the file exists, a plain `loomux init` maintains it like every
 other host entry.
 
 **The plugin.** Install the package `dsh-loomux-hooks` into a profile,
@@ -63,8 +63,8 @@ matcher is not a valid regular expression.
 
 ## 3. Seams and decisions
 
-The plugin registers six seams. Each hook command is `loomux hook <event>
---host dsh`; the payload arrives as JSON on stdin exactly as in the other
+Six events decide or bring context; section 4 lists those that only observe.
+Each hook command is `loomux hook <event> --host dsh`; the payload arrives as JSON on stdin exactly as in the other
 hosts, and `transcript_path` may be empty.
 
 | Harness seam | Hook event | What the verdict does |
@@ -81,7 +81,47 @@ several `additionalContext` answers accumulate. Only a `hookSpecificOutput`
 whose `hookEventName` matches the event is honoured — a wrong name makes the
 JSON a no-op, exactly as in Claude Code.
 
-## 4. When something goes wrong
+## 4. Observing events
+
+These events report what already happened or is under way. None of them can
+block; loomux itself only uses `FileChanged`, the others are there for a
+project's own commands in the hook file.
+
+| Hook event | Harness source | State | Note |
+|---|---|---|---|
+| SessionEnd | `agent/disposed` | observed | not for subagents; `reason` is always `other`. Quitting the harness can cut the hook off |
+| PostToolUseFailure | `tools/post-execute` with `isError` | observed | runs before `PostToolUse`, which still runs and can still block |
+| PreCompact | session record `compaction/start` | observed, steers | the harness does not wait, so a compaction cannot be held; `trigger` is `manual` or `auto` |
+| PostCompact | session record `compaction/end` | observed | only after a compaction that succeeded; the payload has no summary |
+| CwdChanged | session record `working-directory/change` | observed | `old_cwd` and `new_cwd`; the hook file stays that of the session's first directory |
+| TeammateIdle | `agent/status` `idle` | observed | subagents only; `teammate_name` is the agent id |
+| InstructionsLoaded | session record `user/message` from `agent-instructions` | observed | once per loaded file; `file_path` as the harness shows it |
+| FileChanged | `ctx.fs.watch` | observed, steers | `file_path` and `event`: `add`, `change` or `unlink` |
+| DirectoryAdded | `ctx.fs.watch` | observed | a new directory directly inside a watched one |
+
+**Steering.** The plain stdout of a `PreCompact` or `FileChanged` hook that
+exits 0 goes to the agent as steering text. An idle agent starts a turn for
+it, so print only what is worth one, and do not let a hook write the file it
+watches.
+
+**What is watched.** The matcher of `FileChanged` and `DirectoryAdded` is a
+list of literal paths, separated by `|` and relative to the session's
+directory. A directory covers its direct entries, not the tree below. A
+pattern such as `.*` names no path: the plugin warns and does not watch it.
+Changes by the agent's own tools are reported too. Subagents watch nothing.
+
+loomux's own entry watches `_identities.tsv` and `.loomux/no-verify` and
+leaves one line on stderr, which ends up in the audit. `.loomux/state` is not
+watched: every hook run writes there.
+
+**Without a seam in the harness:** `PermissionRequest` (the harness decides
+it itself), `Elicitation`, `ElicitationResult`, `WorktreeCreate`,
+`WorktreeRemove`, `Notification`, `MessageDisplay` and `PostToolBatch`.
+`StopFailure`, `PermissionDenied`, `ConfigChange`, `TaskCreated`,
+`TaskCompleted`, `PreModelSwitch` and `PostModelSwitch` have only a partial
+counterpart and are not served. Entries for all of them are ignored.
+
+## 5. When something goes wrong
 
 - **Internal failures never lock.** Exit 1, a timeout, a missing binary and
   unparseable output let the call through, at every seam; only exit 2 and a
@@ -102,7 +142,7 @@ JSON a no-op, exactly as in Claude Code.
 - **A warning never breaks a session.** A broken hook file, a dead audit log
   and a misbehaving entry are logged; the session continues.
 
-## 5. Audit
+## 6. Audit
 
 Every hook run appends two records of the known session-log format:
 `hook/invoked` (turn, seam, dialect `claude`, handler id
@@ -111,9 +151,9 @@ exit code, stderr summary of at most 500 characters). When the session log
 is unreachable, the plugin logger writes them instead; the audit never
 changes a verdict.
 
-## 6. Verified against the live harness
+## 7. Verified against the live harness
 
-The behaviour above was proven against an installed DSH before it was coded:
+The behaviour of sections 1 to 3 was proven against an installed DSH before it was coded:
 exit 2 refuses at `PreToolUse` and blocks at `PostToolUse` with the stderr
 text as the visible reason; a `Stop` hook's steering comes back exactly once
 per exit-2; `SessionStart` context lands as the first user message of the
