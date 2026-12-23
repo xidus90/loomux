@@ -300,19 +300,58 @@ func installComposer(dir string, e Entry) error {
 // installNPM fills node_modules/ of a Node fixture from its
 // package-lock.json: the lanes run their tools from node_modules/.bin and
 // are unavailable without it. A fixture without a lock has nothing to
-// install.
+// install. A package the entry holds at another version than the fixture, as
+// a probe does, npm installs over the lock, and the peers of a pre-release
+// are not asked: no range admits one.
 func installNPM(dir string, e Entry) error {
 	if e.Runtime != "node" {
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(dir, "package-lock.json")); err != nil {
+	moved, err := movedPackages(dir, e)
+	if err != nil {
+		return err
+	}
+	args := []string{"ci", "--no-audit", "--no-fund"}
+	if len(moved) > 0 {
+		args = append([]string{"install", "--save-exact", "--no-audit", "--no-fund"}, moved...)
+		if slices.ContainsFunc(moved, func(m string) bool { return strings.Contains(m[strings.LastIndex(m, "@"):], "-") }) {
+			args = append(args, "--legacy-peer-deps")
+		}
+	} else if _, err := os.Stat(filepath.Join(dir, "package-lock.json")); err != nil {
 		return nil
 	}
-	out, err := npm(dir, "ci", "--no-audit", "--no-fund")
+	out, err := npm(dir, args...)
 	if err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(string(out)))
 	}
 	return nil
+}
+
+// movedPackages are the packages of e, as name@version, that the
+// package.json in dir pins at another version.
+func movedPackages(dir string, e Entry) ([]string, error) {
+	if len(e.Packages) == 0 {
+		return nil, nil
+	}
+	var doc struct{ Dependencies, DevDependencies map[string]string }
+	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("package.json: %w", err)
+	}
+	var moved []string
+	for _, name := range slices.Sorted(maps.Keys(e.Packages)) {
+		switch cmp.Or(doc.Dependencies[name], doc.DevDependencies[name]) {
+		case "":
+			return nil, fmt.Errorf("package %s: package.json does not pin it", name)
+		case e.Packages[name]:
+		default:
+			moved = append(moved, name+"@"+e.Packages[name])
+		}
+	}
+	return moved, nil
 }
 
 // configureCMake configures build/ in the entry's C++ standard: the lanes on

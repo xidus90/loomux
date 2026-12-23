@@ -37,8 +37,9 @@ type Upstream interface {
 //     stacks share, Version the new major.minor (the major for a pin of a
 //     major), Probe the entry that would try it and TOML that entry as an
 //     [[entry]] block, ready to paste into compat.toml.
-//   - "pre": a pre-release of the runtime's next version. Version is the
-//     pre-release itself, the probe carries it as Pre, and TOML stays empty:
+//   - "pre": a pre-release of the next version of the runtime or of an npm
+//     package. Version is the pre-release itself, the probe carries it as Pre
+//     or in Packages, and TOML stays empty:
 //     an entry proven only on a pre-release never goes into the list.
 //   - "eol": a listed runtime version past end of support. Line is the
 //     runtime, there is no probe and no TOML: the entries are to go.
@@ -63,14 +64,15 @@ func IssueTitle(f Finding) string {
 // "1.28beta1", Python "3.16.0a1", Godot "4.8-beta2", .NET "11.0.0-preview.7"
 // and "11.0.0-rc.2", a C++ standard ISO has yet to publish "26-draft" (see
 // cppReleases), a Java feature release with early-access builds only
-// "28-ea", as actions/setup-java takes it, PHP "8.6.0RC5", and the alpha of
-// a Node line "27.0.0-alpha.0.0.0", which leads to the line, the major alone,
-// and Bash "5.4-alpha", the one without a number.
+// "28-ea", as actions/setup-java takes it, PHP "8.6.0RC5", an npm package
+// "3.6.0-rc.20" or "5.0.0-next.272", the alpha of a Node line
+// "27.0.0-alpha.0.0.0", which leads to the line, the major alone, and Bash
+// "5.4-alpha", the one without a number.
 // The Node form comes first: the general one would read it as 27.0.
 // Compiled on first use: package start has an allocation budget (cmd/loomux
 // start_test.go).
 var preRe = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^(\d+)(?:\.0\.0-(alpha)\.(\d+)(?:\.\d+)*|\.(\d+)(?:\.\d+)?-?(dev|a|alpha|b|beta|preview|rc|RC)\.?(\d+)|\.(\d+)-(alpha|beta)|-draft|-ea)$`)
+	return regexp.MustCompile(`^(\d+)(?:\.0\.0-(alpha)\.(\d+)(?:\.\d+)*|\.(\d+)(?:\.\d+)?-?(dev|a|alpha|b|beta|preview|next|rc|RC)\.?(\d+)|\.(\d+)-(alpha|beta)|-draft|-ea)$`)
 })
 
 // parsePre reads the version a pre-release leads to, major.minor or, for a
@@ -100,10 +102,11 @@ func versionString(v []int) string {
 }
 
 // preOrder ranks pre-releases of one major.minor: dev before alpha before
-// beta (or preview) before rc, then by number. s must parse with parsePre.
+// beta (or preview, or next) before rc, then by number. s must parse with
+// parsePre.
 func preOrder(s string) []int {
 	m := preRe().FindStringSubmatch(s)
-	stage := map[string]int{"dev": 0, "a": 1, "alpha": 1, "b": 2, "beta": 2, "preview": 2, "rc": 3, "RC": 3}[cmp.Or(m[2], m[5], m[8])]
+	stage := map[string]int{"dev": 0, "a": 1, "alpha": 1, "b": 2, "beta": 2, "preview": 2, "next": 2, "rc": 3, "RC": 3}[cmp.Or(m[2], m[5], m[8])]
 	n, _ := strconv.Atoi(cmp.Or(m[3], m[6]))
 	return []int{stage, n}
 }
@@ -140,6 +143,9 @@ const (
 	pypiSource = "https://pypi.org/pypi/%s/json"
 	// crates.io lists every version of a crate, yanked ones flagged.
 	cratesSource = "https://crates.io/api/v1/crates/%s"
+	// The npm registry lists every version of a package, deprecated ones
+	// with the reason.
+	npmRegistry = "https://registry.npmjs.org/"
 )
 
 // cppSource names the C++ standards, which no one publishes in a form a
@@ -187,6 +193,8 @@ func sourceOf(kind, name string) (string, error) {
 		}
 	case "crate":
 		return fmt.Sprintf(cratesSource, name), nil
+	case "package":
+		return npmRegistry + name, nil
 	default:
 		return fmt.Sprintf(pypiSource, name), nil
 	}
@@ -227,15 +235,15 @@ func cmpVer(a, b []int) int {
 	return 0
 }
 
-// subject is one thing an entry pins: its runtime, an addon, a tool or a
-// crate.
+// subject is one thing an entry pins: its runtime, an addon, a tool, a crate
+// or an npm package.
 type subject struct{ kind, name, version string }
 
-// label names the subject in a line: a crate carries its kind, as the godot
-// crate and the Godot engine share a name and an entry.
+// label names the subject in a line: a crate and a package carry their kind,
+// as the godot crate and the Godot engine share a name and an entry.
 func (s subject) label() string {
-	if s.kind == "crate" {
-		return "crate:" + s.name
+	if s.kind == "crate" || s.kind == "package" {
+		return s.kind + ":" + s.name
 	}
 	return s.name
 }
@@ -251,6 +259,9 @@ func subjectsOf(e Entry) []subject {
 	}
 	for _, name := range slices.Sorted(maps.Keys(e.Crates)) {
 		out = append(out, subject{"crate", name, e.Crates[name]})
+	}
+	for _, name := range slices.Sorted(maps.Keys(e.Packages)) {
+		out = append(out, subject{"package", name, e.Packages[name]})
 	}
 	return out
 }
@@ -455,7 +466,7 @@ func scoutGroup(g *group, rels []Release, topMajor int) (Finding, bool) {
 		}
 	}
 	if best == nil {
-		if g.kind == "runtime" {
+		if g.kind == "runtime" || g.kind == "package" {
 			return scoutPre(g, rels, topMajor)
 		}
 		return Finding{}, false
@@ -468,6 +479,7 @@ func scoutGroup(g *group, rels []Release, topMajor int) (Finding, bool) {
 	probe.Addons = slices.Clone(probe.Addons)
 	probe.Tools = maps.Clone(probe.Tools)
 	probe.Crates = maps.Clone(probe.Crates)
+	probe.Packages = maps.Clone(probe.Packages)
 	switch g.kind {
 	case "runtime":
 		probe.Version = version
@@ -479,6 +491,8 @@ func scoutGroup(g *group, rels []Release, topMajor int) (Finding, bool) {
 		}
 	case "crate":
 		probe.Crates[g.name] = raw
+	case "package":
+		probe.Packages[g.name] = raw
 	default:
 		probe.Tools[g.name] = version + ".*"
 	}
@@ -487,7 +501,7 @@ func scoutGroup(g *group, rels []Release, topMajor int) (Finding, bool) {
 	return f, true
 }
 
-// scoutPre finds the newest pre-release of a runtime line's next version, by
+// scoutPre finds the newest pre-release of a line's next version, by
 // the same rule a stable one would have to meet. It runs only when no stable
 // release is new, so a released version always wins over its candidates.
 func scoutPre(g *group, rels []Release, topMajor int) (Finding, bool) {
@@ -504,7 +518,7 @@ func scoutPre(g *group, rels []Release, topMajor int) (Finding, bool) {
 			continue
 		}
 		// major, minor, stage, number: the newest candidate sorts last.
-		if key := append(v, preOrder(rel.Version)...); best == nil || cmpVer(key, best) > 0 {
+		if key := append([]int{v[0], part(v, 1)}, preOrder(rel.Version)...); best == nil || cmpVer(key, best) > 0 {
 			best, raw = key, rel.Version
 		}
 	}
@@ -514,9 +528,14 @@ func scoutPre(g *group, rels []Release, topMajor int) (Finding, bool) {
 	probe := g.newest
 	probe.Addons = slices.Clone(probe.Addons)
 	probe.Tools = maps.Clone(probe.Tools)
-	pre, _ := parsePre(raw) // best came from it
-	probe.Version = versionString(pre)
-	probe.Pre = raw
+	probe.Packages = maps.Clone(probe.Packages)
+	if g.kind == "package" {
+		probe.Packages[g.name] = raw
+	} else {
+		pre, _ := parsePre(raw) // best came from it
+		probe.Version = versionString(pre)
+		probe.Pre = raw
+	}
 	f := Finding{Kind: "pre", Line: g.line, Version: raw, Probe: &probe}
 	f.Title = IssueTitle(f)
 	return f, true
@@ -553,13 +572,20 @@ func entryTOML(e Entry) string {
 		}
 		fmt.Fprintf(&b, "crates = { %s }\n", strings.Join(cs, ", "))
 	}
+	if len(e.Packages) > 0 {
+		var ps []string
+		for _, n := range slices.Sorted(maps.Keys(e.Packages)) {
+			ps = append(ps, q(n)+" = "+q(e.Packages[n])) // a scope is no bare key
+		}
+		fmt.Fprintf(&b, "packages = { %s }\n", strings.Join(ps, ", "))
+	}
 	if e.Held != nil {
 		fmt.Fprintf(&b, "held = %s\n", q(*e.Held))
 	}
 	return b.String()
 }
 
-var titleRe = regexp.MustCompile(`^compat: (\S+)/(\S+) (\S+) is out$`)
+var titleRe = regexp.MustCompile(`^compat: ([^\s/]+)/(\S+) (\S+) is out$`)
 
 // eolTitleRe is compiled on first use, like preRe.
 var eolTitleRe = sync.OnceValue(func() *regexp.Regexp {
@@ -696,8 +722,9 @@ func (h HTTPUpstream) get(source string) ([]byte, error) {
 }
 
 // parseReleases reads the releases out of the answer of source, each in its
-// own format. Only the runtimes' sources report pre-releases; for addons and
-// tools a flagged pre-release is left out, as the list never pins one.
+// own format. The runtimes' sources, crates.io and the npm registry report
+// pre-releases; for addons and tools a flagged pre-release is left out, as
+// the list never pins one.
 func parseReleases(source string, body []byte) ([]Release, error) {
 	var out []Release
 	switch {
@@ -811,6 +838,22 @@ func parseReleases(source string, body []byte) ([]Release, error) {
 			v := strings.TrimPrefix(r.Version, "v")
 			_, plain := parseVer(v)
 			out = append(out, Release{v, !plain})
+		}
+	case strings.HasPrefix(source, npmRegistry):
+		var doc struct {
+			Versions map[string]struct {
+				Deprecated any `json:"deprecated"`
+			} `json:"versions"`
+		}
+		if err := json.Unmarshal(body, &doc); err != nil {
+			return nil, err
+		}
+		for _, v := range slices.Sorted(maps.Keys(doc.Versions)) {
+			// A package taken back from its deprecation keeps an empty reason.
+			if d := doc.Versions[v].Deprecated; d == nil || d == "" || d == false {
+				_, plain := parseVer(v)
+				out = append(out, Release{v, !plain})
+			}
 		}
 	case source == dotnetSource:
 		var doc struct {

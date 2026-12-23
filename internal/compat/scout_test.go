@@ -312,7 +312,7 @@ func TestParsePre(t *testing.T) {
 		"1.28rc1": {1, 28}, "1.28beta1": {1, 28}, "3.16.0a1": {3, 16}, "3.16.0b2": {3, 16}, "3.16.0rc1": {3, 16},
 		"4.8-beta2": {4, 8}, "4.8-rc1": {4, 8}, "4.8-dev3": {4, 8},
 		"11.0.0-preview.7": {11, 0}, "11.0.0-rc.2": {11, 0},
-		"26-draft": {26}, "28-ea": {28}, "8.6.0RC5": {8, 6},
+		"26-draft": {26}, "28-ea": {28}, "8.6.0RC5": {8, 6}, "3.6.0-rc.20": {3, 6}, "5.0.0-next.272": {5, 0},
 		"27.0.0-alpha.0.0.0": {27}, "27.0.0-alpha.1": {27}, "26.4.0-rc.0": {26, 4},
 		"5.4-alpha": {5, 4}, "5.4-beta": {5, 4}, "5.4-rc1": {5, 4},
 	} {
@@ -1435,6 +1435,91 @@ func TestScoutFollowsTheGodotCrate(t *testing.T) {
 	}
 	if got := scout(t, calmWithCrate(t), entries...); len(got) != 0 {
 		t.Errorf("nothing newer: %+v", got)
+	}
+}
+
+func packageEntry(version string, packages map[string]string) Entry {
+	return Entry{Stack: "typescript", Runtime: "node", Version: version, Fixture: "ts-vitest-eslint", Kinds: []string{"test"}, Packages: packages}
+}
+
+// calmNode is an upstream that holds nothing newer than Node 26, beside the
+// releases of the packages "ui" and "@scope/kit".
+func calmNode(ui, kit []string) fakeUp {
+	return fakeUp{nodeSource: {"26.1.0"}, "eol:node": {"24", "26"},
+		"https://registry.npmjs.org/ui": ui, "https://registry.npmjs.org/@scope/kit": kit}
+}
+
+// An npm package an entry names follows the registry: a new minor or major
+// is the next line, a patch is not, and the newest Node line probes it.
+func TestScoutFollowsAPackage(t *testing.T) {
+	pins := map[string]string{"ui": "3.5.48", "@scope/kit": "1.2.3"}
+	entries := []Entry{packageEntry("24", pins), packageEntry("26", pins)}
+	if got := scout(t, calmNode([]string{"3.5.49", "3.5.50-beta.1", "2.9.0"}, []string{"1.2.9"}), entries...); len(got) != 0 {
+		t.Errorf("nothing newer: %+v", got)
+	}
+	got := scout(t, calmNode([]string{"3.5.48", "3.6.1", "3.7.0-beta.1"}, []string{"2.0.0", "1.3.0"}), entries...)
+	if len(got) != 2 {
+		t.Fatalf("findings %+v", got)
+	}
+	for i, want := range []struct{ line, version, name, pin, toml string }{
+		{"ts-vitest-eslint/package:@scope/kit", "2.0", "@scope/kit", "2.0.0", `packages = { "@scope/kit" = "2.0.0", "ui" = "3.5.48" }`},
+		{"ts-vitest-eslint/package:ui", "3.6", "ui", "3.6.1", `packages = { "@scope/kit" = "1.2.3", "ui" = "3.6.1" }`},
+	} {
+		f := got[i]
+		if f.Kind != "new" || f.Line != want.line || f.Version != want.version || f.Probe.Version != "26" || f.Probe.Packages[want.name] != want.pin || !strings.Contains(f.TOML, want.toml) {
+			t.Errorf("finding %+v, probe %+v", f, f.Probe)
+		}
+		moved, err := parse([]byte(f.TOML), "toml")
+		if err != nil || moved[0].Packages[want.name] != want.pin {
+			t.Fatalf("the TOML does not load: %v %+v", err, moved)
+		}
+		if !Resolved(moved, f.Title) || Resolved(entries, f.Title) {
+			t.Errorf("%s resolved wrong", f.Title)
+		}
+	}
+	if pins["ui"] != "3.5.48" {
+		t.Error("a probe changed the list")
+	}
+}
+
+// Without a stable release the newest pre-release of a package's next
+// version is a finding; its probe holds it and runs on a released Node.
+func TestScoutFindsThePreReleaseOfAPackage(t *testing.T) {
+	entries := []Entry{packageEntry("26", map[string]string{"ui": "3.5.48"})}
+	for want, releases := range map[string][]string{
+		"3.6.0-rc.20":  {"3.5.48", "3.6.0-rc.20", "3.6.0-rc.9", "3.6.0-beta.21", "3.5.49-rc.30", "3.6.0-canary.1"},
+		"4.0.0-beta.1": {"3.5.48", "4.0.0-alpha.7", "4.0.0-beta.1", "3.6.0-rc.1"},
+		"4.0.0-next.2": {"3.5.48", "4.0.0-next.2", "4.0.0-next.1"},
+	} {
+		got := scout(t, calmNode(releases, nil), entries...)
+		if len(got) != 1 {
+			t.Fatalf("%s: findings %+v", want, got)
+		}
+		f := got[0]
+		if f.Kind != "pre" || f.Version != want || f.TOML != "" || f.Title != "compat: ts-vitest-eslint/package:ui "+want+" is out" ||
+			f.Probe.Packages["ui"] != want || f.Probe.Version != "26" || f.Probe.Pre != "" {
+			t.Errorf("finding %+v, probe %+v", f, f.Probe)
+		}
+		if err := check(*f.Probe, references(), true); err != nil {
+			t.Errorf("the probe does not load: %v", err)
+		}
+		if Superseded(f.Title, got) || !Superseded(f.Title, nil) {
+			t.Errorf("%s superseded wrong", f.Title)
+		}
+	}
+	if entries[0].Packages["ui"] != "3.5.48" {
+		t.Error("a probe changed the list")
+	}
+}
+
+func TestParseReleasesReadsThePackageRegistry(t *testing.T) {
+	const source = "https://registry.npmjs.org/ui"
+	got, err := parseReleases(source, []byte(`{"versions":{"3.6.0-rc.1":{},"3.5.1":{"deprecated":""},"3.5.0":{"deprecated":"broken"},"3.4.0":{"deprecated":false}}}`))
+	if want := []Release{{"3.4.0", false}, {"3.5.1", false}, {"3.6.0-rc.1", true}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%v %v, want %v", got, err, want)
+	}
+	if _, err := parseReleases(source, []byte("<html>")); err == nil {
+		t.Error("junk read")
 	}
 }
 

@@ -531,6 +531,46 @@ func TestANodeEntryInstallsItsLock(t *testing.T) {
 	}
 }
 
+// A probe holds a package at another version than its fixture: npm installs
+// that one over the lock, without asking the peers of a pre-release.
+func TestAPackageTakesTheVersionOfTheEntry(t *testing.T) {
+	calls := fakeNPM(t, "")
+	dir := filepath.Join(t.TempDir(), "w")
+	if err := CopyFixture("ts-vitest-eslint", dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"dependencies": {"ui": "3.5.48"}, "devDependencies": {"@scope/kit": "1.0.0"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	install := func(packages map[string]string) error {
+		return installNPM(dir, Entry{Runtime: "node", Packages: packages})
+	}
+	for _, packages := range []map[string]string{
+		{"ui": "3.5.48", "@scope/kit": "1.0.0"}, {"ui": "3.6.0", "@scope/kit": "1.1.0"}, {"ui": "3.6.0-rc.20", "@scope/kit": "1.0.0"},
+	} {
+		if err := install(packages); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"w: ci --no-audit --no-fund",
+		"w: install --save-exact --no-audit --no-fund @scope/kit@1.1.0 ui@3.6.0",
+		"w: install --save-exact --no-audit --no-fund ui@3.6.0-rc.20 --legacy-peer-deps"}
+	if !slices.Equal(*calls, want) {
+		t.Errorf("npm calls %q, want %q", *calls, want)
+	}
+	if err := install(map[string]string{"nowhere": "1.0.0"}); err == nil || err.Error() != "package nowhere: package.json does not pin it" {
+		t.Errorf("a package no package.json pins: %v", err)
+	}
+	os.WriteFile(filepath.Join(dir, "package.json"), []byte("{"), 0o644)
+	if err := install(map[string]string{"ui": "3.6.0"}); err == nil || !strings.Contains(err.Error(), "package.json: ") {
+		t.Errorf("a broken package.json: %v", err)
+	}
+	os.Remove(filepath.Join(dir, "package.json"))
+	if err := install(map[string]string{"ui": "3.6.0"}); err == nil {
+		t.Error("installed without a package.json")
+	}
+}
+
 func TestAFailedNPMInstallIsRed(t *testing.T) {
 	fakeNPM(t, "npm error code EUSAGE")
 	rep, _ := runEntryKey(t, "typescript/node-22/ts-vitest-eslint", fakeCheck(honest))

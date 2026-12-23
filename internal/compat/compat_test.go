@@ -252,3 +252,49 @@ func TestTheListRefusesACrateThatIsNoExactVersion(t *testing.T) {
 		t.Errorf("a pinned crate: %v %+v", err, es)
 	}
 }
+
+// An npm package is one of a Node fixture, at an exact version; the
+// pre-release of one is a probe's alone.
+func TestTheListRefusesAPackageThatIsNoExactVersion(t *testing.T) {
+	node := strings.NewReplacer(`"python"`, `"typescript"`, `runtime = "python"`, `runtime = "node"`, `"3.12"`, `"26"`, "tools = { ruff = \"0.17.*\" }\n", "").Replace(good)
+	for doc, want := range map[string]string{
+		good + `packages = { ui = "3.5.0" }` + "\n":        `compat.toml:1: packages are npm's; python runs on python`,
+		node + `packages = { ui = "3.5" }` + "\n":          `compat.toml:1: package "ui" version "3.5"`,
+		node + `packages = { ui = "^3.5.0" }` + "\n":       `package "ui" version "^3.5.0"`,
+		node + `packages = { "Not One" = "1.0.0" }` + "\n": `package "Not One"`,
+		node + `packages = { ui = "3.6.0-rc.1" }` + "\n":   `compat.toml:1: package "ui" version "3.6.0-rc.1" is a pre-release`,
+	} {
+		if _, err := parse([]byte(doc), "compat.toml"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want it to contain %q", err, want)
+		}
+	}
+	es, err := parse([]byte(node+`packages = { ui = "3.5.0", "@scope/kit" = "1.0.0" }`+"\n"), "compat.toml")
+	if err != nil || es[0].Packages["@scope/kit"] != "1.0.0" {
+		t.Fatalf("pinned packages: %v %+v", err, es)
+	}
+	es[0].Packages["ui"] = "3.6.0-rc.1"
+	if err := check(es[0], references(), true); err != nil {
+		t.Errorf("a probe of a pre-release: %v", err)
+	}
+}
+
+// The package.json of a fixture holds the packages its entries name at the
+// versions they name: a run of the list installs its lock.
+func TestEveryPackageOfTheListIsPinnedByItsFixture(t *testing.T) {
+	list, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range list {
+		if len(e.Packages) == 0 {
+			continue
+		}
+		dir := t.TempDir()
+		if err := CopyFixture(e.Fixture, dir); err != nil {
+			t.Fatal(err)
+		}
+		if moved, err := movedPackages(dir, e); err != nil || len(moved) > 0 {
+			t.Errorf("%s: the fixture holds others than %q, %v", e.Key(), moved, err)
+		}
+	}
+}
