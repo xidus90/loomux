@@ -461,14 +461,19 @@ func requirement(name, spec string) string {
 // pinTools appends the entry's tools as [verify.<stack>.tools] to the work
 // copy's config.
 func pinTools(dir string, e Entry) error {
-	if len(e.Tools) == 0 {
+	tools := e.Tools
+	if e.Runtime == "sqlfluff" {
+		// The one tool that is the runtime of its stack.
+		tools = map[string]string{"sqlfluff": cmp.Or(e.Pre, e.Version+".*")}
+	}
+	if len(tools) == 0 {
 		return nil
 	}
 	cfg := filepath.Join(dir, ".loomux", "config.toml")
 	old, _ := os.ReadFile(cfg) // no fixture has one yet
 	pins := fmt.Sprintf("\n[verify.%s.tools]\n", e.Stack)
-	for _, name := range slices.Sorted(maps.Keys(e.Tools)) {
-		pins += fmt.Sprintf("%s = %q\n", name, e.Tools[name])
+	for _, name := range slices.Sorted(maps.Keys(tools)) {
+		pins += fmt.Sprintf("%s = %q\n", name, tools[name])
 	}
 	return errors.Join(os.MkdirAll(filepath.Dir(cfg), 0o755), os.WriteFile(cfg, append(old, pins...), 0o644))
 }

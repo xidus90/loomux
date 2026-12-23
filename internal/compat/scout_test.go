@@ -528,6 +528,10 @@ func TestParseReleasesMarksPreReleases(t *testing.T) {
 	if got, err := parseReleases("https://pypi.org/pypi/ruff/json", []byte(pypi)); err != nil || !reflect.DeepEqual(got, []Release{{"0.17.1", false}, {"0.18.0", false}}) {
 		t.Errorf("pypi %v %v", got, err)
 	}
+	pre := `{"releases":{"4.6.1":[{"yanked":false}],"4.7.0a1":[{"yanked":false}]}}`
+	if got, err := parseReleases(runtimeSources["sqlfluff"], []byte(pre)); err != nil || !reflect.DeepEqual(got, []Release{{"4.6.1", false}, {"4.7.0a1", true}}) {
+		t.Errorf("pypi pre-release %v %v", got, err)
+	}
 	for _, src := range []string{godotSource, pythonSource, goSource, dotnetSource, adoptiumSource, "https://pypi.org/pypi/ruff/json"} {
 		if _, err := parseReleases(src, []byte("<html>")); err == nil {
 			t.Errorf("%s: junk read", src)
@@ -1294,6 +1298,36 @@ func TestScoutLeavesTheSyntaxEntriesOfOtherStacksBehind(t *testing.T) {
 	got := scout(t, up, cppEntry("23", "cpp-cmake-gtest", "test"), cppEntry("23", "cpp-syntax-23", "graph"))
 	if len(got) != 1 || got[0].Kind != "new" || strings.Count(got[0].TOML, "[[entry]]") != 1 {
 		t.Fatalf("findings %+v", got)
+	}
+}
+
+// sqlfluff publishes no end of support, so the scout asks for none: a fake
+// without an answer for it would fail the run.
+func TestScoutFollowsSqlfluff(t *testing.T) {
+	e := Entry{Stack: "sql", Runtime: "sqlfluff", Version: "4.6", Fixture: "sql-dialects", Kinds: []string{"lint", "graph"}}
+	for _, c := range []struct {
+		releases  []string
+		kind, key string
+	}{
+		{[]string{"4.5.0", "4.6.1"}, "", ""},
+		{[]string{"4.6.1", "4.7.0"}, "new", "sql/sqlfluff-4.7/sql-dialects"},
+		{[]string{"4.6.1", "5.0.0a1"}, "pre", "sql/sqlfluff-5.0.0a1/sql-dialects"},
+	} {
+		up := calm()
+		up[runtimeSources["sqlfluff"]] = c.releases
+		got := scout(t, up, e)
+		if c.kind == "" {
+			if len(got) != 0 {
+				t.Errorf("%v: findings %+v", c.releases, got)
+			}
+			continue
+		}
+		if len(got) != 1 || got[0].Kind != c.kind || got[0].Probe.Key() != c.key {
+			t.Fatalf("%v: findings %+v", c.releases, got)
+		}
+		if err := check(*got[0].Probe, references(), true); err != nil {
+			t.Errorf("the probe does not load: %v", err)
+		}
 	}
 }
 

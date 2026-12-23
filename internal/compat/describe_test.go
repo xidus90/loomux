@@ -56,6 +56,7 @@ func TestDescribeInstallsThePreRelease(t *testing.T) {
 		// Bash's archives are named by the pre-release as it stands.
 		{"bash", "5.4", "5.4-beta", "5.4-beta"},
 		{"bash", "5.3", "", "5.3"},
+		{"sqlfluff", "4.7", "4.7.0a1", "4.7.0a1"},
 	} {
 		d, err := DescribeEntry(Entry{Runtime: c.runtime, Version: c.version, Pre: c.pre})
 		if err != nil || d.Install != c.want {

@@ -158,7 +158,7 @@ const cppSource = "iso:cpp"
 // entries go into the list by hand.
 var cppReleases = []Release{{"17", false}, {"20", false}, {"23", false}, {"26-draft", true}}
 
-var runtimeSources = map[string]string{"godot": godotSource, "python": pythonSource, "go": goSource, "dotnet": dotnetSource, "cpp": cppSource, "java": adoptiumSource, "php": phpSource, "node": nodeSource, "rust": rustSource, "bash": bashSource}
+var runtimeSources = map[string]string{"godot": godotSource, "python": pythonSource, "go": goSource, "dotnet": dotnetSource, "cpp": cppSource, "java": adoptiumSource, "php": phpSource, "node": nodeSource, "rust": rustSource, "bash": bashSource, "sqlfluff": "https://pypi.org/pypi/sqlfluff/json"}
 
 // eolProducts are the endoflife.date products of runtimes it names
 // otherwise: the list's Java is Eclipse Temurin.
@@ -389,6 +389,9 @@ func scoutEOL(entries []Entry, up Upstream) ([]Finding, error) {
 	// GNU names no end of support and patches the newest Bash alone: the
 	// finding of a new release is the one that ends the listed version's.
 	delete(versions, "bash")
+	// sqlfluff announces none either: its fixes go into the newest release
+	// alone, which the runtime line follows.
+	delete(versions, "sqlfluff")
 	var out []Finding
 	for _, runtime := range slices.Sorted(maps.Keys(versions)) {
 		eol, err := up.EOL(runtime)
@@ -891,10 +894,11 @@ func parseReleases(source string, body []byte) ([]Release, error) {
 		if err := json.Unmarshal(body, &doc); err != nil {
 			return nil, err
 		}
-		// A release without files, or with every file yanked, is not one.
+		// A release without files, or with every file yanked, is not one; a
+		// version with letters in it (4.7.0a1) is no stable one.
 		for _, v := range slices.Sorted(maps.Keys(doc.Releases)) {
 			if slices.ContainsFunc(doc.Releases[v], func(f pypiFile) bool { return !f.Yanked }) {
-				out = append(out, Release{Version: v})
+				out = append(out, Release{v, !plainVersionRe.MatchString(v)})
 			}
 		}
 	default: // GitHub releases
