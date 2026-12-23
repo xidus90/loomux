@@ -8,13 +8,14 @@ import (
 	htmlgrammar "github.com/odvcencio/gotreesitter/grammars/html"
 
 	"github.com/xidus90/loomux/internal/code/extract"
+	"github.com/xidus90/loomux/internal/code/extract/embed"
 	"github.com/xidus90/loomux/internal/code/extract/treesitter"
 )
 
 func TestFileReportsAParseFailure(t *testing.T) {
 	// The grammar builds a tree from any input; only a missing grammar makes
 	// the parse itself fail.
-	_, err := file(nil, "p.html", "<p></p>\n", readPart)
+	_, err := file(nil, "p.html", "<p></p>\n", embed.Read)
 	if err == nil || !strings.Contains(err.Error(), "parse p.html") {
 		t.Errorf("file(nil grammar) = %v, want an error naming the file", err)
 	}
@@ -45,25 +46,5 @@ func TestTagNameIsEmptyWithoutATagName(t *testing.T) {
 	}
 	if got := x.tagName(doc.Root); got != "" {
 		t.Errorf("tagName(document) = %q, want none", got)
-	}
-}
-
-func TestMask(t *testing.T) {
-	src := "<s>ab\r\ncd</s>\n<s>e</s>"
-	for _, c := range []struct {
-		sep  byte
-		want string
-	}{
-		{';', "   ab\r\ncd;   \n   e;   "},
-		{0, "   ab\r\ncd    \n   e    "},
-	} {
-		if got := mask(src, [][2]int{{3, 9}, {17, 18}}, c.sep); got != c.want {
-			t.Errorf("mask(sep %q) = %q, want %q", c.sep, got, c.want)
-		}
-	}
-	// Line breaks outside the spans stay; a span that runs to the end has
-	// no byte after it for sep.
-	if got := mask("a\r\nb<s>cd", [][2]int{{7, 9}}, ';'); got != " \r\n    cd" {
-		t.Errorf("mask(to the end) = %q", got)
 	}
 }

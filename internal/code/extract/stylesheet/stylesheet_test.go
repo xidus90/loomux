@@ -409,7 +409,7 @@ func TestEmptySelectorsNameNothing(t *testing.T) {
 func TestPartHasNoFileNode(t *testing.T) {
 	page := "<p>\n<style>\n.btn { }\n@import \"s.css\";\n</style>\n"
 	masked := "   \n       \n.btn { }\n@import \"s.css\";\n        \n"
-	r, err := stylesheet.Part("p.html", masked)
+	r, err := stylesheet.Part("p.html", masked, false)
 	if err != nil {
 		t.Fatal(err)
 	}
