@@ -285,7 +285,8 @@ func evidence(seeds []evidenceSeed) ([]Evidence, int) {
 // tests.rs or test.rs (the out-of-line `mod tests;`); unit tests inside a
 // production file are marked on the node instead (model.Node.Test). Shell:
 // test_* and *_test, and every file under a directory test/ or tests/ (what
-// a Bats suite loads, test_helper.bash say).
+// a Bats suite loads, test_helper.bash say). SQL: every file under a directory
+// test/ or tests/, case as written (where pgTAP, Supabase and dbt keep them).
 func IsTestPath(p string) bool {
 	switch path.Ext(p) {
 	case ".rs":
@@ -326,7 +327,7 @@ func IsTestPath(p string) bool {
 		base := path.Base(p)
 		return strings.HasPrefix(base, "test_") || strings.HasSuffix(strings.TrimSuffix(base, path.Ext(base)), "_test") ||
 			underDir(p, "test") || underDir(p, "tests")
-	case ".tscn", ".tres":
+	case ".sql", ".tscn", ".tres":
 		// A scene or resource under the test folders is a fixture of the suites.
 		return underDir(p, "test") || underDir(p, "tests")
 	}

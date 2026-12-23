@@ -245,6 +245,8 @@ type RawEdge struct {
 	// structure: a path before a parenthesis, named like a call. "guess."
 	// marks a name between "." and a parenthesis, a method call with no
 	// Receiver.
+	// On a contains edge of SQL, "temp" marks a temporary table or view, which
+	// no other file can mean.
 	// On a references edge, a Godot namespace -- "godot.method" or
 	// "godot.signal" -- marks a C++ binding: Specifier is the name Godot
 	// knows, Receiver the class and Name the bound method, empty for a
