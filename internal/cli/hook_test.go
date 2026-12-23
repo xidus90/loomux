@@ -490,3 +490,12 @@ func TestHookRefusesABrokenModulesTable(t *testing.T) {
 		t.Fatalf("code %d, stderr %q", code, errOut.String())
 	}
 }
+
+// A file-changed call that cannot be read blocks nothing: it leaves the
+// malformed code of its event and no answer to the host.
+func TestHookFileChangedMalformed(t *testing.T) {
+	code, out, _ := runWith("", "hook", "file-changed", "--host", "dsh", "--root", project(t))
+	if code != hooks.ExitInternal || out != "" {
+		t.Fatalf("code %d, out %q", code, out)
+	}
+}

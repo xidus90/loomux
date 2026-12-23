@@ -24,6 +24,7 @@ var malformed = map[string]int{
 	"stop":           hooks.ExitInternal,
 	"subagent-start": hooks.ExitInternal,
 	"subagent-stop":  hooks.ExitInternal,
+	"file-changed":   hooks.ExitInternal,
 }
 
 // The seams a test uses to see what the flags handed on.
@@ -151,6 +152,8 @@ func runHook(event, root, host string, budget time.Duration, failure int, stdin 
 		return hooks.SubagentStart(stdin, stderr, resolved, host)
 	case "subagent-stop":
 		return hooks.SubagentStop(stdin, stderr, resolved, host)
+	case "file-changed":
+		return hooks.FileChanged(stdin, stderr, resolved, host)
 	default:
 		return hooks.SessionStart(stdin, stdout, stderr, resolved, host, bareVersion())
 	}
