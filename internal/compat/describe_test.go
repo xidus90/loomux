@@ -6,12 +6,12 @@ import (
 )
 
 func TestDescribeNamesRuntimeAndAddonSources(t *testing.T) {
-	d, err := Describe("gdscript/godot-4.5/godot4-gdunit4")
+	d, err := Describe("gdscript/godot-4.6/godot4-gdunit4")
 	if err != nil {
 		t.Fatal(err)
 	}
 	data, _ := json.Marshal(d)
-	want := `{"stack":"gdscript","runtime":"godot","version":"4.5","install":"4.5","addons":[` +
+	want := `{"stack":"gdscript","runtime":"godot","version":"4.6","install":"4.6","addons":[` +
 		`{"name":"gdUnit4","repo":"https://github.com/godot-gdunit-labs/gdUnit4","tag":"v6.2.2","dir":"addons/gdUnit4","asset":""},` +
 		`{"name":"NanoCoverage","repo":"https://github.com/IgorBayerl/nano-coverage-godot","tag":"v0.1.1","dir":"addons/nano_coverage_godot","asset":"nano_coverage_godot_v0.1.1.zip"}]}`
 	if string(data) != want {
