@@ -192,7 +192,10 @@ test('SessionStart runs awaited and injects each context verbatim', async () => 
   const agent = fakeAgent()
   await handlerFor('agent/created')({ agent })
   assert.equal(calls.length, 1)
-  assert.deepEqual(agent.injected, [{ content: [{ type: 'text', text: 'context text' }], source: { kind: 'user' } }])
+  const [{ id, ...message }, ...rest] = agent.injected
+  assert.deepEqual(rest, [])
+  assert.match(id, /^[0-9a-f-]{36}$/)
+  assert.deepEqual(message, { role: 'user', content: [{ type: 'text', text: 'context text' }], source: { kind: 'user' } })
 })
 
 test('the SessionStart payload carries the ruled base fields', async () => {
@@ -302,7 +305,10 @@ test('Stop steers with the reason, flips the flag and stops after eight', async 
   assert.equal(calls[0].payload.stop_hook_active, false)
   assert.equal(calls[1].payload.stop_hook_active, true)
   assert.equal(agent.steered.length, 8)
-  assert.deepEqual(agent.steered[0], { content: [{ type: 'text', text: 'keep going' }], source: { kind: 'user' } })
+  const { id, ...message } = agent.steered[0]
+  assert.deepEqual(message, { role: 'user', content: [{ type: 'text', text: 'keep going' }], source: { kind: 'user' } })
+  assert.match(id, /^[0-9a-f-]{36}$/)
+  assert.equal(new Set(agent.steered.map(m => m.id)).size, 8)
 })
 
 test('Stop falls back to a default reason when stderr is blank', async () => {
