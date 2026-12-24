@@ -63,7 +63,7 @@ func TestGlueAgainstARealEngine(t *testing.T) {
 		cmd.Env = append(os.Environ(), "APPDATA="+t.TempDir(), "LOOMUX_COVERAGE_SHARD_DIR="+shard)
 		return out.String(), cmd.Run()
 	}
-	if out, err := engine("--path", root, "--headless", "--import"); err != nil {
+	if out, err := engine(importArgs(root)...); err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
 	if err := WriteGlue(root); err != nil {
@@ -114,7 +114,7 @@ func TestRunAgainstARealEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imp := exec.Command(bin, "--path", root, "--headless", "--import")
+	imp := exec.Command(bin, importArgs(root)...)
 	imp.Dir = root
 	if out, err := imp.CombinedOutput(); err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
@@ -229,7 +229,7 @@ func TestRunnerQuitsWhenTheNanoExtensionIsNotLoaded(t *testing.T) {
 		return out.String(), err
 	}
 	// Only the class cache the import leaves matters, not its exit.
-	engine("--path", root, "--headless", "--import")
+	engine(importArgs(root)...)
 	if err := WriteGlue(root); err != nil {
 		t.Fatal(err)
 	}
