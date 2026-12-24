@@ -7,6 +7,17 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.32.0] - 2026-12-24
+
+<https://github.com/xidus90/loomux/pull/237>
+
+### Added
+- DeepSeek Harness sessions run hooks for `SessionEnd`, `PostToolUseFailure`, `PreCompact`, `PostCompact`, `CwdChanged`, `TeammateIdle`, `InstructionsLoaded`, `FileChanged` and `DirectoryAdded`.
+- `loomux hook file-changed` leaves a line on stderr when the identity register, the no-verify marker or the state directory changed outside the tools that judge it, and the dsh hook file runs it for the register and the marker.
+
+### Fixed
+- DeepSeek Harness loads a session again after a hook gave it context or steered it; until now such a session was reported as corrupt.
+
 ## [1.31.0] - 2026-12-24
 
 <https://github.com/xidus90/loomux/pull/236>
