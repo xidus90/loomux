@@ -7,6 +7,13 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.32.1] - 2026-12-24
+
+<https://github.com/xidus90/loomux/pull/238>
+
+### Fixed
+- `loomux godot rescan` says how a failing engine ended (exit status or signal), not only what it printed.
+
 ## [1.32.0] - 2026-12-24
 
 <https://github.com/xidus90/loomux/pull/237>
