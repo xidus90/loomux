@@ -7,8 +7,8 @@ sources:
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:5e147d28d97e19b33ff12a034e369cce8736c9d7d999f62796f9861aeb0f8334"
-    revision: 60
+    content_hash: "sha256:59cec9a8273f55f56edd47236a754be08e40ab99fb46e007365df25cc577831b"
+    revision: 61
   - id: benchmarks
     resource: brain://project/loomux/docs/de/benchmarks.md
     doc_id: 01M47W91R5MPENKN7N34H6QTNT

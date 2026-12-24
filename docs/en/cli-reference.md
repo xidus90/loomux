@@ -571,9 +571,12 @@ it when the class cache is missing or stale, and so does a `test` or
   that still lacks a `class_name` of the project is an error naming it; no
   list at all leaves the file untouched. A Godot 3 project counts as imported
   once that list names every `class_name` it declares, its addons' included.
-- **What it runs**: `<godot> --path <root> --headless --import`. The output is
-  localized to the editor's language, so only the exit code and the cache
-  count.
+- **What it runs**: `<godot> --path <root> --headless --import --quit-after
+  500`. The 500 frames, about three seconds, keep the editor of Godot 4.5 to 4.8
+  from crashing while it quits after importing a project with a GDExtension
+  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645));
+  they do not cut an import short. The output is localized to the editor's
+  language, so only the exit code and the cache count.
 - **Rust extension**: before the import it builds the project's godot-rust
   extension exactly as `check godot-suite` does (see there), because the
   import loads it; a failed build or a missing `cargo` is an error and the

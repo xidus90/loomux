@@ -481,9 +481,13 @@ ist.
   bleibt die Datei unberührt. Ein Godot-3-Projekt gilt als importiert, sobald
   die Liste jeden `class_name` nennt, den es deklariert, die seiner Addons
   eingeschlossen.
-- **Was es fährt**: `<godot> --path <root> --headless --import`. Die Ausgabe
-  ist nach der Sprache des Editors lokalisiert, darum zählen nur der Exit-Code
-  und der Cache.
+- **Was es fährt**: `<godot> --path <root> --headless --import --quit-after
+  500`. Die 500 Frames, rund drei Sekunden, verhindern, dass der Editor von
+  Godot 4.5 bis 4.8 beim Beenden abstürzt, nachdem er ein Projekt mit einer
+  GDExtension importiert hat
+  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645));
+  einen Import brechen sie nicht ab. Die Ausgabe ist nach der Sprache des
+  Editors lokalisiert, darum zählen nur der Exit-Code und der Cache.
 - **Rust-Extension**: Vor dem Import baut es die godot-rust-Extension des
   Projekts genau wie `check godot-suite` (dort nachlesen), weil der Import sie
   lädt; ein Baufehler oder fehlendes `cargo` ist ein Fehler, und die Engine

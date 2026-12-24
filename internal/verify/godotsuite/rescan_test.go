@@ -74,7 +74,7 @@ func TestRescanRestoresProjectGodotAndSaysSo(t *testing.T) {
 	if got := w.project(t); got != original {
 		t.Fatalf("project.godot is %q", got)
 	}
-	if want := []string{"godot", "--path", w.root, "--headless", "--import"}; !slices.Equal(w.argv, want) {
+	if want := []string{"godot", "--path", w.root, "--headless", "--import", "--quit-after", "500"}; !slices.Equal(w.argv, want) {
 		t.Fatalf("argv %q", w.argv)
 	}
 }
