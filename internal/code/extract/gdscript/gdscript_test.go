@@ -466,6 +466,13 @@ func TestASingleQuotedPathIsAPath(t *testing.T) {
 	same(t, "imports", edgesOf(r, model.RelationImports), []extract.RawEdge{edge("a/s.gd", model.RelationImports, "", "", "res://a.gd")})
 }
 
+// Godot 4.6 allows a trailing comma in a preload.
+func TestAPreloadMayEndInAComma(t *testing.T) {
+	r := extractSrc(t, rel, "const X = preload(\"res://a.gd\",)\n\nfunc f():\n\tX.go()\n")
+	same(t, "aliases", r.Imports, []extract.Import{{Alias: "X", Path: "res://a.gd"}})
+	same(t, "calls", edgesOf(r, model.RelationCalls), []extract.RawEdge{edge("a/s.gd#f", model.RelationCalls, "go", "X", "")})
+}
+
 // load() resolves a path without a scheme from res://, preload() from the
 // script's own folder; a path with a scheme is left as it is.
 func TestALoadPathWithoutASchemeIsFromTheProjectRoot(t *testing.T) {
