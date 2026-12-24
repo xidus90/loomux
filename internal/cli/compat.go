@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -99,8 +100,9 @@ func devCompatRun(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	rep, err := compatRun(compat.RunOptions{
-		Key: key, Entry: probe, Work: *work, Addons: *addons, Rescan: compatRescan,
-		Check: func(root string, kinds []string) ([]compat.LaneResult, error) { return runCheck(root, kinds, stderr) },
+		Key: key, Entry: probe, Work: *work, Addons: *addons,
+		Rescan: func(root string) error { return compatRescan(root, stderr) },
+		Check:  func(root string, kinds []string) ([]compat.LaneResult, error) { return runCheck(root, kinds, stderr) },
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "loomux dev compat run: %v\n", err)
@@ -122,14 +124,24 @@ func devCompatRun(args []string, stdout, stderr io.Writer) int {
 
 // compatRescan imports a work copy with the engine {godot} finds for it. The
 // copy is no git checkout, so the engine's other changes are not asked for.
-func compatRescan(root string) error {
+// Godot 4.7 now and then dies on Linux while it quits after a good import of a
+// project with NanoCoverage, so an engine that fails gets one more try. That
+// try starts without the first one's cache: a first import that always fails
+// stays red.
+func compatRescan(root string, stderr io.Writer) error {
 	bin, finding, err := godotBinary("", root, root)
 	if err == nil && finding != "" {
 		err = errors.New(finding)
 	}
 	if err == nil {
-		_, err = godotRescan(godotsuite.RescanOptions{Root: root, Godot: bin, Start: checkStart,
-			Status: func(string) (string, error) { return "", nil }})
+		o := godotsuite.RescanOptions{Root: root, Godot: bin, Start: checkStart,
+			Status: func(string) (string, error) { return "", nil }}
+		if _, err = godotRescan(o); err != nil {
+			fmt.Fprintf(stderr, "loomux dev compat run: importing once more after: %v\n", err)
+			if err = os.RemoveAll(filepath.Join(root, ".godot")); err == nil {
+				_, err = godotRescan(o)
+			}
+		}
 	}
 	return err
 }
