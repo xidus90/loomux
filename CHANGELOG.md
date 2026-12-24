@@ -7,6 +7,25 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.31.0] - 2026-12-24
+
+<https://github.com/xidus90/loomux/pull/236>
+
+### Added
+- Code graph for Vue and Svelte components: imports in both directions with JavaScript and TypeScript, component tags, event handlers, and classes to style rules.
+- Code graph for shell scripts (`.sh`, `.bash`): functions, sourced and run scripts, and calls across them.
+- Code graph for SQL (`.sql`): tables, views, routines, triggers, indexes and types, with foreign keys, queries and calls.
+- Layer rules (`check rules`) for Vue, Svelte, shell and SQL.
+- Vue and Svelte checks: eslint or biome, vue-tsc or svelte-check, vitest or Jest, and coverage.
+- A bats test lane for shell, and `[verify.sql.tools]` to pin sqlfluff.
+- Compatibility entries for Vue 3.5 and Svelte 5 on Node 22, 24 and 26, Bash 5.3 on Linux, and sqlfluff 4.6.
+- Path aliases of a `tsconfig.app.json` beside a `tsconfig.json` that has none.
+### Changed
+- The shell lint lane runs shellcheck over every script of the area, not only the edited file, so findings in untouched scripts now show; without shellcheck the lane of a check is unavailable, not red.
+- sqlfluff runs through `uvx` and only where a configuration names a dialect; a sqlfluff on the PATH is no longer used, and without uv the lane is unavailable.
+- Where Vue or Svelte shares an area with TypeScript, eslint, the test runner and coverage run once, under the Vue or Svelte stack (under `typescript` where its own table configures the lane), and vue-tsc or svelte-check replaces tsc once it is installed. With a `.loomux/armed.toml`, the renamed lanes are in probation and only warn until the next green commit arms them.
+- A Vue or Svelte project is detected by its `package.json`, no longer by the directory of a single component.
+
 ## [1.30.4] - 2026-12-23
 
 <https://github.com/xidus90/loomux/pull/235>
