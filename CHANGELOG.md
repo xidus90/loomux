@@ -7,6 +7,16 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.33.0] - 2026-12-24
+
+<https://github.com/xidus90/loomux/pull/241>
+
+### Added
+- Godot 4.6 and 4.8 are verified combinations: the code graph, gdlint, and gdUnit4 with NanoCoverage on both, GUT and Rust GDExtensions also on 4.8.
+
+### Removed
+- Godot 4.5 is no longer supported; v1.32.2 is the last release that supports it.
+
 ## [1.32.2] - 2026-12-24
 
 <https://github.com/xidus90/loomux/pull/240>
