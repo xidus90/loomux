@@ -500,7 +500,8 @@ ist.
   Das sind Erzeugnisse der Engine; sie werden nicht zurückgesetzt.
 - **Ausgabe und Exit**: Hinweise auf stderr als `loomux godot rescan: note: …`.
   Exit `0`, wenn der Lauf gelang und der Cache danach existiert, sonst `1`
-  (mit der Ausgabe der Engine oder `the engine ran but wrote no
+  (damit, wie die Engine endete, etwa `exit status 1` oder `signal:
+  segmentation fault`, und ihrer Ausgabe, oder `the engine ran but wrote no
   .godot/global_script_class_cache.cfg`), `2` bei falschem Aufruf.
 - **Braucht einen git-Checkout**: Die Änderungshinweise kommen aus
   `git status --porcelain`; ein Root außerhalb eines Arbeitsbaums ist ein

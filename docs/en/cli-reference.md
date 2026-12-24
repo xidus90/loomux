@@ -589,7 +589,8 @@ it when the class cache is missing or stale, and so does a `test` or
   products of the engine and are not reset.
 - **Output and exit**: notes on stderr as `loomux godot rescan: note: …`.
   Exit `0` when the run succeeded and the cache exists afterwards, `1`
-  otherwise (with the engine's output, or `the engine ran but wrote no
+  otherwise (with how the engine ended, such as `exit status 1` or `signal:
+  segmentation fault`, and its output, or `the engine ran but wrote no
   .godot/global_script_class_cache.cfg`), `2` for a wrong call.
 - **Needs a git checkout**: the change notes come from `git status
   --porcelain`, so a root outside a git work tree is an error.

@@ -32,9 +32,12 @@ type Spec struct {
 }
 
 // Result is what the run left behind. Code is -1 when there is none; Err is
-// set only when the tool could not be started.
+// set only when the tool could not be started. Ended is how the system says the
+// process ended ("exit status 1", "signal: segmentation fault"): Code is -1 for
+// every signal.
 type Result struct {
 	Code            int
+	Ended           string
 	Stdout          string
 	Stderr          string
 	TimedOut        bool
@@ -178,7 +181,7 @@ func Run(s Spec) Result {
 	t.release()
 	select {
 	case <-exited:
-		res.Code = state.ExitCode()
+		res.Code, res.Ended = state.ExitCode(), state.String()
 	default:
 	}
 	res.Stdout, res.Stderr = text(out.buf.bytes()), text(errOut.buf.bytes())

@@ -38,7 +38,7 @@ func rescan3(o RescanOptions, start func(child.Spec) child.Result, before []byte
 	// The editor ends only by the window; one that ended before it with an
 	// error never ran.
 	if r.Err != nil || (!r.TimedOut && r.Code != 0) {
-		return nil, errors.New("the engine failed: " + outputOf(r))
+		return nil, engineFailed(r)
 	}
 	after, _ := os.ReadFile(project)
 	blocks, _ := cutClassList(string(after))
