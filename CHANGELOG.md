@@ -7,6 +7,13 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.32.2] - 2026-12-24
+
+<https://github.com/xidus90/loomux/pull/240>
+
+### Fixed
+- `loomux godot rescan` no longer fails after a complete import of a project with a GDExtension, where the editor of Godot 4.5 to 4.8 crashed while quitting. An import takes about three seconds longer.
+
 ## [1.32.1] - 2026-12-24
 
 <https://github.com/xidus90/loomux/pull/238>
