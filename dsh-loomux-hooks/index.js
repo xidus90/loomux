@@ -10,6 +10,7 @@
  * core-known hook/invoked and hook/result records to the session log.
  */
 
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 
 import { decide, SEAM_EVENTS } from './src/decision.js'
@@ -105,6 +106,14 @@ function expandPlaceholders(command, cwd) {
     out = out.replaceAll('${CLAUDE_PROJECT_DIR}', cwd)
   }
   return out
+}
+
+/**
+ * A message for the agent's inbox. The harness logs it as given and refuses
+ * to load a stored session whose messages lack an id or a role.
+ */
+function userMessage(text) {
+  return { id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } }
 }
 
 /** Whether an agent runs for another one: it has no session of its own to end or to watch for. */
@@ -203,11 +212,11 @@ export function createWiring({ runHook: run, resolveConfig, getAgents, getFs, lo
   }
 
   function injectText(agent, text) {
-    agent?.inject?.({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+    agent?.inject?.(userMessage(text))
   }
 
   function steerText(agent, text) {
-    agent?.steer?.({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+    agent?.steer?.(userMessage(text))
   }
 
   /** Run an observing seam; a FileChanged or PreCompact answer steers. */
