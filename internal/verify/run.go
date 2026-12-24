@@ -186,6 +186,11 @@ func fnResult(fn func() (string, error)) (State, string) {
 	return StateFailed, withLine(out, err.Error())
 }
 
+// optionalTools are the tools a preset names that no package manager of a
+// project brings along: a machine without one cannot run the lane, which is
+// no finding about the project. An edit still names the tool.
+var optionalTools = []string{"bats", "shellcheck"}
+
 // commands runs a lane's processes: every tool looked up before any starts,
 // the lane's lock taken and held to the end, the measure step, the files it
 // should have left, then every command, even after a red one.
@@ -196,7 +201,11 @@ func (r *runner) commands(job Job) (State, string) {
 	}
 	for _, argv := range all {
 		if _, err := r.opt.Look(argv[0]); err != nil {
-			return StateMissingTool, `"` + argv[0] + `" is not on PATH: ` + strings.Join(argv, " ")
+			state := StateMissingTool
+			if r.opt.Scope == ScopeCheck && (runsSqlfluff(argv) || slices.Contains(optionalTools, argv[0])) {
+				state = StateUnavailable
+			}
+			return state, `"` + argv[0] + `" is not on PATH: ` + strings.Join(argv, " ")
 		}
 	}
 	if job.Lock != "" {
@@ -271,11 +280,25 @@ func (r *runner) run(job Job, argv []string) step {
 	return step{StateOK, out}
 }
 
-// fetchFailed says whether a pinned tool never ran because npx could not
+// fetchFailed says whether a tool never ran because npx or uvx could not
 // reach the registry: the project was not judged, so the lane is unavailable.
-// An installed tool runs without --yes and fails as it fails.
+// An installed npm tool runs without --yes and fails as it fails.
 func fetchFailed(argv []string, out string) bool {
-	return argv[0] == "npx" && slices.Contains(argv, "--yes") && npmNetError().MatchString(out)
+	return argv[0] == "npx" && slices.Contains(argv, "--yes") && npmNetError().MatchString(out) ||
+		runsSqlfluff(argv) && uvNetError().MatchString(out)
+}
+
+// runsSqlfluff says whether argv fetches sqlfluff through uvx. A SQL project
+// need not know uv, so without it, or without a network, its lint is
+// unavailable; the Python lanes, whose projects do, stay red.
+func runsSqlfluff(argv []string) bool {
+	return argv[0] == "uvx" && slices.Contains(argv, "sqlfluff")
+}
+
+// uvNetError is how uv reports a registry it cannot reach, or may not in
+// offline mode; built on use, not at start.
+func uvNetError() *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^(?:error: Failed to fetch: |hint: Packages were unavailable because the network was disabled)`)
 }
 
 // npmNetError is the line npm writes for a registry it cannot reach; built on

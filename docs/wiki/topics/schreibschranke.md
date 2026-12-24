@@ -9,18 +9,18 @@ sources:
   - id: konfiguration
     resource: brain://project/loomux/docs/de/configuration.md
     doc_id: 01M47W91R50RT15H2ES8RV7TJT
-    content_hash: "sha256:d99075f1ae7f916bf13056cd2c5c77790853282d6b4a3eba2590cf6fd8b14c1e"
-    revision: 55
+    content_hash: "sha256:0250091e11439ad18f9e4313d04708cb7786f60a70d37a8b09df68bf80e427bb"
+    revision: 56
   - id: hooks
     resource: brain://project/loomux/docs/de/hooks.md
     doc_id: 01M47W91R5H3G1QSXZV5C17HS9
-    content_hash: "sha256:99a8c28be1fb35796bbc783acfed8cbfa80419347074b7d90fe6ec9030e889d6"
-    revision: 21
+    content_hash: "sha256:a563b8542f2fc096713d352a0526b88640d237a964627c0ce28ed89128558b6e"
+    revision: 22
   - id: benchmarks
     resource: brain://project/loomux/docs/de/benchmarks.md
     doc_id: 01M47W91R5MPENKN7N34H6QTNT
-    content_hash: "sha256:895ce910d4e05668700755bbe112c72d7832b7c73681baa8f4ad7e6412a4424c"
-    revision: 23
+    content_hash: "sha256:11dda5794a3ef7aa7d469d4eec6b3e6c6b2375dbfdc34612adf9c4c07f2a787e"
+    revision: 25
 ---
 
 ## Wofür

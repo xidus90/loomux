@@ -298,6 +298,25 @@ func TestWebSignalsAreDetected(t *testing.T) {
 	}
 }
 
+// A script, a Bats suite or shellcheck's configuration names the shell
+// stack; one in the root, or a suite where Bats' projects keep it, makes the
+// root the only area, so that no script is linted twice.
+func TestShellSignalsAreDetected(t *testing.T) {
+	for name, area := range map[string]string{
+		"a.sh": ".", "a.bash": ".", "a.bats": ".", ".shellcheckrc": ".", "test/a.bats": ".", "tests/a.bats": ".",
+		"ci/a.sh": "ci", "ci/a.bats": "ci",
+	} {
+		facts := Detect(fstest.MapFS{name: {}, "ci/b.sh": {}})
+		want := []string{area}
+		if !slices.Contains(facts.Stacks, "shell") || !reflect.DeepEqual(facts.Areas["shell"], want) {
+			t.Errorf("%s: %v %v, want %v", name, facts.Stacks, facts.Areas["shell"], want)
+		}
+	}
+	if got := Detect(fstest.MapFS{"a.zsh": {}, "test/unit/a.bats": {}}).Stacks; len(got) != 0 {
+		t.Errorf("stacks = %v, want none", got)
+	}
+}
+
 // A root composer.json installs one vendor/ for its packages: checked on
 // their own, they would run on that vendor/ side by side.
 func TestARootComposerJSONOwnsItsPackages(t *testing.T) {
@@ -487,6 +506,34 @@ func TestJestIsDetected(t *testing.T) {
 	other := Detect(fstest.MapFS{"package.json": {Data: []byte(`{"devDependencies": {"ts-jest": "1", "@types/jest": "1"}}`)}, "a.js": {Data: []byte("\n")}})
 	if !reflect.DeepEqual(other.Stacks, []string{"typescript"}) {
 		t.Errorf("ts-jest: %v", other.Stacks)
+	}
+}
+
+// Svelte's area is its project's: the package.json above the components, or
+// svelte.config.js, and never the directory a component lies in. A nested
+// package is a project of its own.
+func TestSvelteIsDetectedAtItsProject(t *testing.T) {
+	pkg, src := &fstest.MapFile{Data: []byte("{}")}, &fstest.MapFile{Data: []byte("\n")}
+	for name, c := range map[string]struct {
+		tree fstest.MapFS
+		want []string
+	}{
+		"package.json":     {fstest.MapFS{"package.json": pkg, "src/App.svelte": src, "src/lib/B.svelte": src}, []string{"."}},
+		"svelte.config.js": {fstest.MapFS{"svelte.config.js": src, "src/App.svelte": src}, []string{"."}},
+		"nested":           {fstest.MapFS{"package.json": pkg, "web/package.json": pkg, "web/src/App.svelte": src}, []string{"web"}},
+		"installed":        {fstest.MapFS{"package.json": pkg, "node_modules/x/X.svelte": src}, nil},
+		"no project":       {fstest.MapFS{"src/App.svelte": src}, nil},
+	} {
+		if got := Detect(c.tree).Areas["svelte"]; !slices.Equal(got, c.want) {
+			t.Errorf("%s: areas %v, want %v", name, got, c.want)
+		}
+	}
+	if facts := Detect(fstest.MapFS{"package.json": pkg, "src/App.svelte": src}); len(facts.Ambiguous) != 0 {
+		t.Errorf("a package of components asks %v", facts.Ambiguous)
+	}
+	vite := Detect(fstest.MapFS{"package.json": pkg, "tsconfig.json": pkg, "tsconfig.app.json": pkg, "src/App.svelte": src})
+	if want := []string{"svelte", "tsconfig-app", "typescript"}; !slices.Equal(vite.Stacks, want) {
+		t.Errorf("create-vite: %v, want %v", vite.Stacks, want)
 	}
 }
 
@@ -845,5 +892,66 @@ func TestARootCargoManifestOwnsItsMembers(t *testing.T) {
 	members["Cargo.toml"] = &fstest.MapFile{Data: []byte("[workspace]\n")}
 	if got := Detect(members).Areas["rust"]; !reflect.DeepEqual(got, []string{"."}) {
 		t.Errorf("with a root manifest: %v", got)
+	}
+}
+
+// A Vue project is the package that names vue (or nuxt, which brings it) and
+// holds a component, wherever below it the component lies; the component's
+// own directory is no area.
+func TestAVueProjectIsItsPackage(t *testing.T) {
+	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
+	for name, c := range map[string]struct {
+		tree  fstest.MapFS
+		vue   []string
+		extra []string
+	}{
+		"vue in src":          {fstest.MapFS{"package.json": file(`{"dependencies": {"vue": "3"}}`), "src/App.vue": file("")}, []string{"."}, nil},
+		"nuxt below the root": {fstest.MapFS{"web/package.json": file(`{"dependencies": {"nuxt": "4"}}`), "web/app/pages/a.vue": file("")}, []string{"web"}, nil},
+		"no component":        {fstest.MapFS{"package.json": file(`{"dependencies": {"vue": "3"}}`), "node_modules/x/A.vue": file("")}, nil, nil},
+		"vue-router":          {fstest.MapFS{"package.json": file(`{"name": "vue-router"}`), "A.vue": file("")}, nil, nil},
+		"nested member":       {fstest.MapFS{"package.json": file(`{"dependencies": {"vue": "3"}}`), "app/package.json": file(`{"dependencies": {"vue": "3"}}`), "app/A.vue": file("")}, []string{"app"}, nil},
+		"create-vue": {fstest.MapFS{"package.json": file(`{"dependencies": {"vue": "3"}, "devDependencies": {"vue-tsc": "3"}}`),
+			"tsconfig.json": file("{}"), "tsconfig.app.json": file("{}"), "src/App.vue": file("")}, []string{"."}, []string{"tsconfig-app", "typescript", "vue-tsc"}},
+	} {
+		facts := Detect(c.tree)
+		if !reflect.DeepEqual(facts.Areas["vue"], c.vue) {
+			t.Errorf("%s: vue in %v, want %v", name, facts.Areas["vue"], c.vue)
+		}
+		for _, s := range c.extra {
+			if !slices.Contains(facts.Stacks, s) {
+				t.Errorf("%s: stacks %v without %s", name, facts.Stacks, s)
+			}
+		}
+		if c.vue != nil && len(facts.Ambiguous) != 0 && name != "nested member" {
+			t.Errorf("%s: asks %v", name, facts.Ambiguous)
+		}
+	}
+}
+
+// A .sql file means SQL, and sqlfluff's configuration does wherever it reads
+// it. A configured root lints all below it, so it is the only area then.
+func TestSQLSignalsAreDetected(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want []string
+	}{
+		"schema.sql":     {"", []string{"sql"}},
+		".sqlfluff":      {"", []string{"sql", "sqlfluff"}},
+		"pyproject.toml": {"[tool.sqlfluff.core]\n", []string{"python", "sql", "sqlfluff"}},
+		"setup.cfg":      {"[sqlfluff]\n", []string{"sql", "sqlfluff"}},
+		"tox.ini":        {"[sqlfluff:rules]\n", []string{"sql", "sqlfluff"}},
+		"pep8.ini":       {"[sqlfluff]\n", []string{"sql", "sqlfluff"}},
+	} {
+		if got := Detect(fstest.MapFS{name: {Data: []byte(c.body)}}).Stacks; !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: stacks = %v, want %v", name, got, c.want)
+		}
+	}
+	tree := fstest.MapFS{"a.sql": {}, "db/b.sql": {}, "etl/.sqlfluff": {}}
+	if got := Detect(tree).Areas["sql"]; !reflect.DeepEqual(got, []string{".", "db", "etl"}) {
+		t.Errorf("areas = %v", got)
+	}
+	tree[".sqlfluff"] = &fstest.MapFile{}
+	if got := Detect(tree).Areas["sql"]; !reflect.DeepEqual(got, []string{"."}) {
+		t.Errorf("configured root: areas = %v", got)
 	}
 }

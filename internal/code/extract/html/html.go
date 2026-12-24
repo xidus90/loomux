@@ -17,7 +17,7 @@
 // The bodies of the inline scripts of one language, and of all <style>
 // elements, are each read as one part (extract.Result.Embedded) by that
 // language's extractor, from a copy of the page with everything else
-// blanked (mask). A script is JavaScript without a type, with an empty
+// blanked (embed.Mask). A script is JavaScript without a type, with an empty
 // one, with module or a JavaScript MIME type, and TypeScript with
 // lang="ts" or type="text/typescript"; any other type is data or a
 // template. The elements take their ids first and each part takes its own
@@ -59,8 +59,7 @@ import (
 	htmlgrammar "github.com/odvcencio/gotreesitter/grammars/html"
 
 	"github.com/xidus90/loomux/internal/code/extract"
-	"github.com/xidus90/loomux/internal/code/extract/ecmascript"
-	"github.com/xidus90/loomux/internal/code/extract/stylesheet"
+	"github.com/xidus90/loomux/internal/code/extract/embed"
 	"github.com/xidus90/loomux/internal/code/extract/treesitter"
 	"github.com/xidus90/loomux/internal/code/model"
 )
@@ -92,19 +91,7 @@ func (Language) File(rel, source string) (extract.Result, error) { return File(r
 // File extracts one HTML page. rel is its repo-relative, slash-separated
 // path; source is its contents.
 func File(rel, source string) (extract.Result, error) {
-	return file(htmlgrammar.Language(), rel, source, readPart)
-}
-
-// readPart reads one part of a page, in language lang, with that
-// language's extractor.
-func readPart(lang, rel, source string) (extract.Result, error) {
-	switch lang {
-	case "typescript":
-		return ecmascript.Part(rel, source, true)
-	case "css":
-		return stylesheet.Part(rel, source)
-	}
-	return ecmascript.Part(rel, source, false)
+	return file(htmlgrammar.Language(), rel, source, embed.Read)
 }
 
 // file is File with the grammar and the reader of the parts handed in:
@@ -123,30 +110,25 @@ func file(lang *gts.Language, rel, source string, read func(lang, rel, source st
 	for _, n := range x.nodes {
 		minted[string(n.ID)] = true
 	}
-	parts, err := embed(rel, source, []part{
-		{lang: "javascript", spans: x.js, sep: ';', classic: x.classic},
-		{lang: "typescript", spans: x.ts, sep: ';'},
-		{lang: "css", spans: x.css},
+	parts, err := embed.Parts(rel, source, []embed.Part{
+		{Lang: "javascript", Spans: x.js, Sep: ';'},
+		{Lang: "typescript", Spans: x.ts, Sep: ';'},
+		{Lang: "css", Spans: x.css},
 	}, minted, read)
 	if err != nil {
 		return extract.Result{}, err
 	}
-	// A part's definitions keep their bodies on their own nodes; the
-	// elements, which may span the whole page, do not count.
-	covered := map[int]bool{}
-	for _, p := range parts {
-		for _, n := range p.Nodes {
-			from, to, _ := n.Span.Lines()
-			for i := from; i <= to; i++ {
-				covered[i] = true
-			}
+	for i, p := range parts {
+		if p.Language == "javascript" {
+			parts[i].Exports = append(p.Exports, globals(p.Nodes, x.classic)...)
 		}
 	}
 	return extract.Result{
-		Path:        rel,
-		Language:    "html",
-		Imports:     x.imports,
-		Nodes:       append([]model.Node{extract.FileNode(rel, source, covered)}, x.nodes...),
+		Path:     rel,
+		Language: "html",
+		Imports:  x.imports,
+		// The elements, which may span the whole page, cover nothing.
+		Nodes:       append([]model.Node{extract.FileNode(rel, source, embed.Covered(parts))}, x.nodes...),
 		Edges:       slices.Concat(x.contains, x.importEdges, x.handoffs),
 		ParseErrors: doc.ParseErrors(),
 		Exports:     x.exports,
@@ -358,56 +340,6 @@ func get(as []attribute, name string) string {
 		}
 	}
 	return ""
-}
-
-// part is one embedded language of a page: the byte spans of its bodies,
-// the byte mask writes after each, and the lines of its classic scripts.
-type part struct {
-	lang    string
-	spans   [][2]int
-	sep     byte
-	classic [][2]int
-}
-
-// embed reads each part with bodies from its mask of source with read, in
-// order, minting its ids in minted after those already there.
-func embed(rel, source string, parts []part, minted map[string]bool, read func(lang, rel, source string) (extract.Result, error)) ([]extract.Result, error) {
-	var out []extract.Result
-	for _, p := range parts {
-		if len(p.spans) == 0 {
-			continue
-		}
-		r, err := read(p.lang, rel, mask(source, p.spans, p.sep))
-		if err != nil {
-			return nil, err
-		}
-		remint(&r, minted)
-		r.Exports = append(r.Exports, globals(r.Nodes, p.classic)...)
-		out = append(out, r)
-	}
-	return out, nil
-}
-
-// remint gives every node of part an id not yet in minted, and points its
-// edges and offers at the new ids.
-func remint(part *extract.Result, minted map[string]bool) {
-	ids := map[model.NodeID]model.NodeID{}
-	for i, n := range part.Nodes {
-		ids[n.ID] = model.NodeID(extract.MintID(string(n.ID), minted))
-		part.Nodes[i].ID = ids[n.ID]
-	}
-	to := func(id model.NodeID) model.NodeID {
-		if n, ok := ids[id]; ok {
-			return n
-		}
-		return id
-	}
-	for i := range part.Edges {
-		part.Edges[i].Source, part.Edges[i].TargetID = to(part.Edges[i].Source), to(part.Edges[i].TargetID)
-	}
-	for i := range part.Exports {
-		part.Exports[i].Target = to(part.Exports[i].Target)
-	}
 }
 
 // globals offers every top-level function that starts within the lines of

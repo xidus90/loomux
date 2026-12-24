@@ -143,6 +143,21 @@ func TestABreakThatAlsoBreaksAnotherKindIsRed(t *testing.T) {
 	}
 }
 
+// A lane that stands aside for another stack's of the same kind is no
+// deviation, and no proof that the kind ran.
+func TestALaneThatStandsAsideIsNoVerdict(t *testing.T) {
+	results := []LaneResult{{Lane: "lint/typescript", State: "not-applicable"}, {Lane: "lint/vue", State: "ok"}}
+	if got := judge(results, []string{"lint"}, nil); len(got) != 0 {
+		t.Fatalf("judge = %q", got)
+	}
+	if got := judge(results[:1], []string{"lint"}, nil); !slices.Equal(got, []string{"lint: no lane ran"}) {
+		t.Fatalf("judge = %q", got)
+	}
+	if len(results) != 2 || results[1].Lane != "lint/vue" {
+		t.Fatalf("judge changed its input: %v", results)
+	}
+}
+
 // A break may name kinds it turns red as well: a compile error fails Gradle's
 // checkstyle tasks, which compile first. Those must fail too.
 func TestABreakHoldsTheKindsItAlsoBreaksToFailed(t *testing.T) {
@@ -301,6 +316,26 @@ func TestAGoEntryNeedsNoPins(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(work, "entry", ".loomux", "config.toml")); err == nil {
 		t.Error("a config was written without pins")
+	}
+}
+
+// sqlfluff is the runtime of the SQL stack and the tool its lane pins: a run
+// takes the newest patch of the entry's version, a probe its pre-release.
+func TestASQLEntryPinsItsRuntime(t *testing.T) {
+	rep, work := runEntryKey(t, "sql/sqlfluff-4.6/sql-dialects", fakeCheck(honest))
+	if !rep.Green {
+		t.Fatalf("report %+v", rep)
+	}
+	cfg, _ := os.ReadFile(filepath.Join(work, "entry", ".loomux", "config.toml"))
+	if string(cfg) != "\n[verify.sql.tools]\nsqlfluff = \"4.6.*\"\n" {
+		t.Errorf("config.toml = %q", cfg)
+	}
+	dir := t.TempDir()
+	if err := pinTools(dir, Entry{Stack: "sql", Runtime: "sqlfluff", Version: "4.7", Pre: "4.7.0a1"}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _ := os.ReadFile(filepath.Join(dir, ".loomux", "config.toml")); !strings.Contains(string(cfg), "sqlfluff = \"4.7.0a1\"") {
+		t.Errorf("probe: config.toml = %q", cfg)
 	}
 }
 
@@ -528,6 +563,46 @@ func TestANodeEntryInstallsItsLock(t *testing.T) {
 	dir := t.TempDir()
 	if err := installNPM(dir, e); err != nil || len(*calls) != 0 {
 		t.Errorf("%v, npm calls %q", err, *calls)
+	}
+}
+
+// A probe holds a package at another version than its fixture: npm installs
+// that one over the lock, without asking the peers of a pre-release.
+func TestAPackageTakesTheVersionOfTheEntry(t *testing.T) {
+	calls := fakeNPM(t, "")
+	dir := filepath.Join(t.TempDir(), "w")
+	if err := CopyFixture("ts-vitest-eslint", dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"dependencies": {"ui": "3.5.48"}, "devDependencies": {"@scope/kit": "1.0.0"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	install := func(packages map[string]string) error {
+		return installNPM(dir, Entry{Runtime: "node", Packages: packages})
+	}
+	for _, packages := range []map[string]string{
+		{"ui": "3.5.48", "@scope/kit": "1.0.0"}, {"ui": "3.6.0", "@scope/kit": "1.1.0"}, {"ui": "3.6.0-rc.20", "@scope/kit": "1.0.0"},
+	} {
+		if err := install(packages); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"w: ci --no-audit --no-fund",
+		"w: install --save-exact --no-audit --no-fund @scope/kit@1.1.0 ui@3.6.0",
+		"w: install --save-exact --no-audit --no-fund ui@3.6.0-rc.20 --legacy-peer-deps"}
+	if !slices.Equal(*calls, want) {
+		t.Errorf("npm calls %q, want %q", *calls, want)
+	}
+	if err := install(map[string]string{"nowhere": "1.0.0"}); err == nil || err.Error() != "package nowhere: package.json does not pin it" {
+		t.Errorf("a package no package.json pins: %v", err)
+	}
+	os.WriteFile(filepath.Join(dir, "package.json"), []byte("{"), 0o644)
+	if err := install(map[string]string{"ui": "3.6.0"}); err == nil || !strings.Contains(err.Error(), "package.json: ") {
+		t.Errorf("a broken package.json: %v", err)
+	}
+	os.Remove(filepath.Join(dir, "package.json"))
+	if err := install(map[string]string{"ui": "3.6.0"}); err == nil {
+		t.Error("installed without a package.json")
 	}
 }
 

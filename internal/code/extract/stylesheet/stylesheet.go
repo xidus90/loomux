@@ -141,9 +141,12 @@ func File(rel, source string) (extract.Result, error) {
 
 // Part extracts the CSS embedded in another file, the <style> of an HTML
 // page: source is the whole file with everything outside the CSS blanked,
-// so spans are lines of that file. It has no file node; rel is the file
+// so spans are lines of that file. scss reads it as SCSS. It has no file node; rel is the file
 // that holds it, whose node contains the rules.
-func Part(rel, source string) (extract.Result, error) {
+func Part(rel, source string, scss bool) (extract.Result, error) {
+	if scss {
+		return file(scssgrammar.Language(), scssName, rel, source, true)
+	}
 	return file(cssgrammar.Language(), cssName, rel, source, true)
 }
 

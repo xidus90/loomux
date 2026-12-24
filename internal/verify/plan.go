@@ -206,6 +206,7 @@ func (e PlanEnv) godotFor(dir string) (bin string, pre State, note string) {
 // carries it, wherever it stands in the walk, and every other stack with one
 // stands aside with a note naming that stack -- unless one stack's table
 // switches the kind off, which switches it off for the whole project. The
+// stacks of nodeStacks share their lanes per area (nodeNote). The
 // rules kind exists only in a project with a [rules] table.
 func Plan(eff Effective, req Request, env PlanEnv) ([]Job, error) {
 	jobs := []Job{}
@@ -236,6 +237,8 @@ func Plan(eff Effective, req Request, env PlanEnv) ([]Job, error) {
 					note = kind + " switched off under [verify." + off + "]"
 				case isRootKind(kind) && carrier != "" && carrier != t.stack && hasCommand(eff, req, t.stack, area, kind):
 					note = kind + " covered by " + kind + "/" + carrier
+				default:
+					note = nodeNote(eff, req, env, kind, t.stack, area)
 				}
 				if note != "" {
 					job := baseJob(eff, env, kind, t.stack, area)
@@ -267,7 +270,54 @@ func Plan(eff Effective, req Request, env PlanEnv) ([]Job, error) {
 // highest first: the first of them with a graph command carries it. A stack
 // outside the list ranks after all of them, and among those the byte order
 // decides.
-var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust"}
+var carrierRank = []string{"go", "python", "gdscript", "csharp", "cpp", "java", "php", "typescript", "css", "html", "rust", "vue", "svelte", "shell", "sql"}
+
+// nodeStacks are the stacks an npm project checks with the same tools, in the
+// order in which they take a lane they share.
+var nodeStacks = []string{"vue", "svelte", "typescript"}
+
+// nodeNote says why a Node stack's lane stands aside in an area it shares
+// with another, "" when it runs. ESLint, the test runner and its coverage take
+// the whole area, so one stack runs them for all: the first whose table shapes
+// the lane, else the first of nodeStacks; test and coverage go together,
+// since the one measures for the other. A component stack's type checker
+// reads the .ts files too, so tsc rests where one is there to run. A lane the
+// stack's own table shapes always runs. An edit has one stack, its file's.
+func nodeNote(eff Effective, req Request, env PlanEnv, kind, stack, area string) string {
+	shaped := func(s string, kinds ...string) bool {
+		return slices.ContainsFunc(kinds, func(k string) bool { return eff.Lanes(s, area)[k].Origin == "config" })
+	}
+	if req.Scope != ScopeCheck || isRootKind(kind) || !slices.Contains(nodeStacks, stack) || shaped(stack, kind) {
+		return ""
+	}
+	beside := slices.DeleteFunc(slices.Clone(nodeStacks), func(s string) bool { return !slices.Contains(eff.Areas[s], area) })
+	owner := beside[0]
+	if kind == "types" {
+		i := slices.IndexFunc(beside, func(s string) bool {
+			return s != "typescript" && hasCommand(eff, req, s, area, kind) &&
+				env.foundAll(filepath.Join(env.Root, area), eff.Lanes(s, area)[kind].Lane.WhenFound)
+		})
+		if stack != "typescript" || i < 0 {
+			return ""
+		}
+		owner = beside[i]
+	} else {
+		group := []string{kind}
+		if kind != "lint" {
+			group = []string{"test", "coverage"}
+		}
+		if i := slices.IndexFunc(beside, func(s string) bool { return shaped(s, group...) }); i >= 0 {
+			owner = beside[i]
+		}
+	}
+	switch {
+	case owner == stack:
+		return ""
+	case eff.Lanes(owner, area)[kind].Lane.Off:
+		return kind + " switched off under [verify." + owner + "]"
+	}
+	return kind + " covered by " + baseJob(eff, env, kind, owner, area).Name
+}
 
 // isRootKind says the kind belongs to the repository root: it runs once, not
 // once per stack and area.
@@ -306,7 +356,7 @@ func EditsRules(file string) bool {
 // IsSource says whether the rules read a file as a source: the extractors'
 // extensions, matched exactly as they match them, so A.GD is none.
 func IsSource(rel string) bool {
-	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".rs"}, filepath.Ext(rel))
+	return slices.Contains([]string{".go", ".py", ".gd", ".cs", ".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".h", ".inl", ".ipp", ".tpp", ".java", ".php", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".htm", ".css", ".scss", ".vue", ".svelte", ".rs", ".sh", ".bash", ".sql"}, filepath.Ext(rel))
 }
 
 // rootCarrier is the stack whose job of a root kind a check plans: the
@@ -498,7 +548,7 @@ func planJob(eff Effective, req Request, env PlanEnv, kind, stack, area string) 
 	// The measuring form may need what the coverage lane waits for, such as
 	// vitest's coverage provider: without it the test runs as it would alone.
 	measuring := kind == "test" && r.Lane.Measuring != "" && slices.Contains(req.Kinds, "coverage") &&
-		!slices.ContainsFunc(eff.Lanes(stack, area)["coverage"].Lane.WhenFound, func(p string) bool { return !env.found(dir, []string{p}) })
+		env.foundAll(dir, eff.Lanes(stack, area)["coverage"].Lane.WhenFound)
 	if measuring {
 		cmds = []string{r.Lane.Measuring}
 	}
@@ -539,14 +589,36 @@ func planJob(eff Effective, req Request, env PlanEnv, kind, stack, area string) 
 		}
 		pairs = append(pairs, php...)
 	}
-	var pages []string
+	if stack == "sql" && slices.ContainsFunc(cmds, func(c string) bool {
+		return strings.Contains(c, "{from:sqlfluff}") && !strings.Contains(c, "--dialect")
+	}) {
+		start := dir
+		if req.File != "" {
+			start = filepath.Join(env.Root, filepath.FromSlash(path.Dir(req.File)))
+		}
+		if !sqlDialect(start) {
+			job.Pre, job.Note = StateUnavailable, "none found: a dialect in .sqlfluff, pyproject.toml, setup.cfg, tox.ini or pep8.ini"
+			return job, link{}, true, nil
+		}
+	}
+	// lists are the files of the placeholders that name each one, by the mark
+	// that holds their place.
+	var lists map[string][]string
 	if stack == "html" || stack == "css" {
 		web, files, note := webDefaults(env, cmds, dir, req.File)
 		if note != "" {
 			job.Pre, job.Note = StateUnavailable, note
 			return job, link{}, true, nil
 		}
-		pairs, pages = append(pairs, web...), files
+		pairs, lists = append(pairs, web...), map[string][]string{pagesMark: files}
+	}
+	if stack == "shell" {
+		names, files, note := shellFiles(cmds, dir)
+		if note != "" {
+			job.Pre, job.Note = StateUnavailable, note
+			return job, link{}, true, nil
+		}
+		pairs, lists = append(pairs, names...), files
 	}
 	if req.Scope == ScopeEdit {
 		file := req.File
@@ -562,8 +634,9 @@ func planJob(eff Effective, req Request, env PlanEnv, kind, stack, area string) 
 		if err != nil {
 			return Job{}, link{}, false, err
 		}
-		if at := slices.Index(argv, pagesMark); at >= 0 {
-			job.Argvs = append(job.Argvs, batchArgv(slices.Delete(argv, at, at+1), at, pages, maxCommandLine)...)
+		if at := slices.IndexFunc(argv, func(a string) bool { return lists[a] != nil }); at >= 0 {
+			files := lists[argv[at]]
+			job.Argvs = append(job.Argvs, batchArgv(slices.Delete(argv, at, at+1), at, files, maxCommandLine)...)
 			continue
 		}
 		job.Argvs = append(job.Argvs, argv)
@@ -840,12 +913,37 @@ func stylelintConfigured(dir string) bool {
 	}
 }
 
+// shellFiles fills the placeholders of the shell stack that cmds name: each
+// stands for the files shellcheck or bats is named, neither of which leaves
+// a directory out by itself. lists holds them by their mark; a note says that
+// there are none.
+func shellFiles(cmds []string, dir string) (pairs []string, lists map[string][]string, note string) {
+	lists = map[string][]string{}
+	for _, p := range []struct {
+		name string
+		exts []string
+	}{{"{shell-files}", []string{".bash", ".bats", ".sh"}}, {"{bats-files}", []string{".bats"}}} {
+		if !slices.ContainsFunc(cmds, func(c string) bool { return strings.Contains(c, p.name) }) {
+			continue
+		}
+		files := areaFiles(dir, p.exts...)
+		if len(files) == 0 {
+			return nil, nil, "none found: *" + strings.Join(p.exts, ", *")
+		}
+		mark := "\x01" + p.name
+		pairs, lists[mark] = append(pairs, p.name, mark), files
+	}
+	return pairs, lists, ""
+}
+
 // areaFiles are the files under dir with one of exts, relative with forward
-// slashes and sorted, outside every directory a walk prunes.
+// slashes and sorted, outside every directory a walk prunes and every nested
+// repository: a submodule, such as Bats' helper libraries, is not the
+// project's to check.
 func areaFiles(dir string, exts ...string) []string {
 	var out []string
 	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() && p != dir && corpus.SkipSegment(d.Name()) {
+		if err == nil && d.IsDir() && p != dir && (corpus.SkipSegment(d.Name()) || exists(filepath.Join(p, ".git"))) {
 			return filepath.SkipDir
 		}
 		if err == nil && !d.IsDir() && slices.Contains(exts, strings.ToLower(filepath.Ext(p))) {
@@ -875,6 +973,45 @@ func batchArgv(argv []string, at int, files []string, limit int) [][]string {
 		files = files[n:]
 	}
 	return out
+}
+
+// sqlDialect says whether a sqlfluff configuration in dir or a directory
+// above it names a dialect, without which sqlfluff refuses to run.
+//
+// shortcut: a dialect only a comment in each file or the user's own
+// configuration names is not seen; read those too if a project relies on one.
+func sqlDialect(dir string) bool {
+	for {
+		for _, name := range []string{".sqlfluff", "pyproject.toml", "setup.cfg", "tox.ini", "pep8.ini"} {
+			data, _ := os.ReadFile(filepath.Join(dir, name))
+			if namesDialect(string(data)) {
+				return true
+			}
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return false
+		}
+		dir = up
+	}
+}
+
+// namesDialect says whether sqlfluff's core section of an INI file or of
+// pyproject.toml sets a dialect.
+func namesDialect(config string) bool {
+	core := false
+	for _, line := range strings.Split(config, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			core = line == "[sqlfluff]" || line == "[tool.sqlfluff.core]"
+			continue
+		}
+		if i := strings.IndexAny(line, "=:"); core && i > 0 && strings.TrimSpace(line[:i]) == "dialect" {
+			value := strings.Trim(strings.TrimSpace(line[i+1:]), "\"'")
+			return value != "" && value != "None"
+		}
+	}
+	return false
 }
 
 // configUp says whether one of names lies in dir or a directory above it.

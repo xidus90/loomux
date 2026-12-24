@@ -4,7 +4,8 @@
 # Addon names are rows of verify's frameworks.toml, tool names are the tools
 # the stack's presets bring; versions are given without a leading "v". An
 # entry whose fixture stays below newer versions on purpose says why in
-# held; the scout then asks nothing newer for it.
+# held; the scout then asks nothing newer for it. packages names the npm
+# packages a Node entry stands for, at the versions its fixture pins.
 
 [[entry]]
 stack = "gdscript"
@@ -520,6 +521,44 @@ version = "26"
 fixture = "ts7-vitest"
 kinds = ["types", "test", "coverage", "graph"]
 
+# Vue is a package of the project, which packages names for the scout to
+# follow: vue-vitest-eslint pins 3.5.48 with vue-tsc
+# 3.4.4, ESLint 10.17.0 with eslint-plugin-vue 10.14.0, and Vitest 5.1.2 on
+# Vite 8.4.5. vue-tsc runs on TypeScript 6.0.3; it does not start on 7.
+# 3.5 is the one line Vue maintains, so its lock follows it and the fixture
+# of its syntax runs on the newest Node line alone.
+
+[[entry]]
+stack = "vue"
+runtime = "node"
+version = "22"
+fixture = "vue-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { vue = "3.5.48" }
+
+[[entry]]
+stack = "vue"
+runtime = "node"
+version = "24"
+fixture = "vue-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { vue = "3.5.48" }
+
+[[entry]]
+stack = "vue"
+runtime = "node"
+version = "26"
+fixture = "vue-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { vue = "3.5.48" }
+
+[[entry]]
+stack = "vue"
+runtime = "node"
+version = "26"
+fixture = "vue-syntax-3.5"
+kinds = ["graph"]
+
 # HTML and CSS run on Node, their linters through npx at the pins of
 # verify's presets, as a lockfile would pin them elsewhere: html-validate
 # 11.21.1, stylelint 18.0.0 with stylelint-config-standard-scss 18.0.0.
@@ -570,6 +609,44 @@ version = "26"
 fixture = "web-site"
 kinds = ["lint", "graph"]
 
+# Svelte runs on Node, on Svelte 5.63.0, the one major its upstream maintains:
+# svelte-check 4.8.2, eslint-plugin-svelte 3.24.1 on ESLint 10.17.0 with
+# typescript-eslint 8.77.0 and TypeScript 6.0.3, Vitest 5.1.2 on Vite 8.4.5
+# with @sveltejs/vite-plugin-svelte 7.4.0, all pinned in the lock. The syntax
+# entry follows Svelte and not Node, so the newest line alone runs it. The
+# packages key has the scout follow Svelte itself on the npm registry.
+
+[[entry]]
+stack = "svelte"
+runtime = "node"
+version = "22"
+fixture = "svelte-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { svelte = "5.63.0" }
+
+[[entry]]
+stack = "svelte"
+runtime = "node"
+version = "24"
+fixture = "svelte-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { svelte = "5.63.0" }
+
+[[entry]]
+stack = "svelte"
+runtime = "node"
+version = "26"
+fixture = "svelte-vitest-eslint"
+kinds = ["lint", "types", "test", "coverage", "graph"]
+packages = { svelte = "5.63.0" }
+
+[[entry]]
+stack = "svelte"
+runtime = "node"
+version = "26"
+fixture = "svelte-syntax-5"
+kinds = ["graph"]
+
 # A syntax entry per Node line.
 
 [[entry]]
@@ -592,6 +669,37 @@ runtime = "node"
 version = "26"
 fixture = "js-syntax-26"
 kinds = ["graph"]
+
+# A Bash version is a release of GNU Bash; GNU patches the newest one alone,
+# so the list holds that one. The suite needs a form the version brought, so
+# it proves which bash ran. shellcheck and bats come from CI's setup.
+
+[[entry]]
+stack = "shell"
+runtime = "bash"
+version = "5.3"
+fixture = "shell-bats"
+kinds = ["lint", "test", "graph"]
+
+[[entry]]
+stack = "shell"
+runtime = "bash"
+version = "5.3"
+fixture = "bash-syntax-5.3"
+kinds = ["graph"]
+
+# The sqlfluff release and its dialects are what a SQL project depends on
+# here: no database runs, and the graph reads every dialect alike. The fixture
+# holds one directory per dialect, each with syntax 4.6.1 was the first to take.
+# Since 1.0 no release line got a fix after its successor was out, so the list
+# holds the newest one.
+
+[[entry]]
+stack = "sql"
+runtime = "sqlfluff"
+version = "4.6"
+fixture = "sql-dialects"
+kinds = ["lint", "graph"]
 
 # Files that are neither an entry nor a fixture but decide what an entry
 # proves. A change to one of paths (not to an except) runs the entries the

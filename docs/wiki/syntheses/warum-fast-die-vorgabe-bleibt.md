@@ -8,13 +8,13 @@ sources:
   - id: benchmarks
     resource: brain://project/loomux/docs/de/benchmarks.md
     doc_id: 01M47W91R5MPENKN7N34H6QTNT
-    content_hash: "sha256:895ce910d4e05668700755bbe112c72d7832b7c73681baa8f4ad7e6412a4424c"
-    revision: 23
+    content_hash: "sha256:11dda5794a3ef7aa7d469d4eec6b3e6c6b2375dbfdc34612adf9c4c07f2a787e"
+    revision: 25
   - id: suche-und-profile
     resource: brain://project/loomux/docs/wiki/topics/suche-und-profile.md
     doc_id: 01M3534TGBT5D7K9XM7A1TM09Z
-    content_hash: "sha256:623d2e52ff9ba38f1201321b5e82df33c52a0c7e510ee50006d8a1b809cc9973"
-    revision: 73
+    content_hash: "sha256:78c105361b0b16b4188fd0fd9ee0eca0fed1372ccd1dffbc34992886be628968"
+    revision: 77
 ---
 
 **Entwurf.** Ergebnis einer Recherche vom 24. August 2026, noch nicht geprüft.

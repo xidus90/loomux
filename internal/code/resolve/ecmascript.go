@@ -12,13 +12,16 @@ import (
 )
 
 // resolveECMAScript resolves the raw edges of the JavaScript and TypeScript
-// files, one family, against an index of those files alone
+// files and of the components that hold such scripts, one family, against an
+// index of those files alone
 // (docs/.superpowers/specs/2026-11-11-ecmascript-design.md): an import to
 // the file it loads (importFile, else styleFile), a base and a call through
 // the file's declarations and import bindings (target), this and super
 // through the bases of the calling class. The pages that load a script
 // (pagesOf) scope its element ids, styleScope its classes and style ids,
-// and the pages make a classic script offer its functions.
+// and the pages make a classic script offer its functions. A component's tag
+// refers to what the script binds the component's name to, the file node of
+// a component file as a rule.
 // paths is every file of the build.
 //
 // Only a base gives an Unresolved entry, and only one whose name an import
@@ -81,6 +84,15 @@ func resolveECMAScript(files []extract.Result, mods []Module, w webLinks, paths 
 			case model.RelationCalls:
 				calls = append(calls, raw)
 			case model.RelationReferences:
+				if raw.Member == "component" {
+					if target := x.component(raw); target != "" && target != raw.Source {
+						out = append(out, model.Edge{
+							Source: raw.Source, Target: target,
+							Relation: model.RelationReferences, Confidence: model.ConfidenceExtracted, Line: raw.Line,
+						})
+					}
+					continue
+				}
 				scope := styles
 				if extract.Namespace(raw.Member) == extract.NamespaceHTMLID {
 					scope = ownPages
@@ -113,11 +125,12 @@ func pagesOf(f extract.Result, w webLinks) []string {
 }
 
 // styleScope is where a class or a style id f hands over may land: the
-// stylesheets f imports, then for each page that loads it the stylesheets
-// the page links and the page itself, which stands for its <style>.
+// stylesheets its file imports, in whichever part, then for each page that
+// loads it the stylesheets the page links and the page itself, which stands
+// for its <style>.
 func styleScope(f extract.Result, x *esIndex, w webLinks, paths map[string]bool) []string {
 	var out []string
-	for _, imp := range f.Imports {
+	for _, imp := range x.imports[f.Path] {
 		if p, ok := x.styleFile(f.Path, imp.Path, paths); ok {
 			out = appendNew(out, p)
 		}
@@ -158,6 +171,11 @@ var esExts = map[string]bool{
 	".ts": true, ".mts": true, ".cts": true, ".tsx": true,
 }
 
+// componentExts are the extensions of the components in the family: files
+// whose scripts are parts, and whose default export is the component, their
+// file. An import names one with its extension.
+var componentExts = map[string]bool{".vue": true, ".svelte": true}
+
 // probeExts are the extensions an import without one is tried with, in
 // order; then the same after /index.
 var probeExts = []string{".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs"}
@@ -194,7 +212,7 @@ func esIndexOf(files []extract.Result, mods []Module) *esIndex {
 	}
 	for _, f := range files {
 		x.ts[f.Path] = x.ts[f.Path] || f.Language == "typescript"
-		if _, ok := esExts[path.Ext(f.Path)]; ok {
+		if ext := path.Ext(f.Path); esExts[ext] || componentExts[ext] {
 			x.files[f.Path] = true
 		}
 		x.imports[f.Path] = append(x.imports[f.Path], f.Imports...)
@@ -394,13 +412,16 @@ func (x *esIndex) repoBinding(file, name string) bool {
 // exported is the node file exports as name, "" for none: an exported
 // declaration, an export list naming a local name, a re-export, else the
 // one module among its export * sources that has the name. export * never
-// passes on a default.
+// passes on a default. A component's default is its file.
 func (x *esIndex) exported(file, name string, seen map[[2]string]bool) model.NodeID {
 	key := [2]string{file, name}
 	if seen[key] {
 		return ""
 	}
 	seen[key] = true
+	if name == "default" && componentExts[path.Ext(file)] {
+		return model.NodeID(file)
+	}
 	var stars []string
 	// Exported also marks a name an export list renames, which the file
 	// exports under its new name alone.

@@ -691,6 +691,39 @@ func TestRunTakesAFailedFetchForUnavailable(t *testing.T) {
 	}
 }
 
+// A SQL project need not have uv: without it, or without the network uvx
+// fetches sqlfluff over, the lint is unavailable. A version nobody published
+// and a finding stay red, and so does ruff.
+func TestRunTakesAMissingSqlfluffForUnavailable(t *testing.T) {
+	o := opts(&fakeStart{answer: ok})
+	o.Look = func(string) (string, error) { return "", errors.New("not found") }
+	for argv, want := range map[string]State{"uvx --from=sqlfluff==4.6.* sqlfluff lint .": StateUnavailable, "uvx ruff check .": StateMissingTool} {
+		if out := Run([]Job{job("lint/x", -1, argv)}, o); out[0].State != want || !strings.Contains(out[0].Output, `"uvx" is not on PATH`) {
+			t.Errorf("%s: %+v", argv, out[0])
+		}
+	}
+	// An edit still names the tool; it is not red there anyway.
+	o.Scope = ScopeEdit
+	if out := Run([]Job{job("lint/x", -1, "uvx sqlfluff lint a.sql")}, o); out[0].State != StateMissingTool {
+		t.Errorf("edit: %+v", out[0])
+	}
+	for _, c := range []struct {
+		argv, out string
+		want      State
+	}{
+		{"uvx sqlfluff lint .", "error: Failed to fetch: https://pypi.org/simple/sqlfluff/\n  cause: tcp connect error\n", StateUnavailable},
+		{"uvx sqlfluff lint .", "error: No solution found when resolving tool dependencies\n\nhint: Packages were unavailable because the network was disabled. When\n", StateUnavailable},
+		{"uvx sqlfluff lint .", "error: No solution found when resolving tool dependencies\n", StateFailed},
+		{"uvx sqlfluff lint .", "== [a.sql] FAIL\n", StateFailed},
+		{"uvx ruff check .", "error: Failed to fetch: https://pypi.org/simple/ruff/\n", StateFailed},
+	} {
+		answer := func(child.Spec) child.Result { return child.Result{Code: 1, Stderr: c.out} }
+		if out := Run([]Job{job("lint/x", -1, c.argv)}, opts(&fakeStart{answer: answer})); out[0].State != c.want {
+			t.Errorf("%s, %q: %s, want %s", c.argv, c.out, out[0].State, c.want)
+		}
+	}
+}
+
 // A finding outranks a lane step that could not judge, in either order.
 func TestMergeStepsLetsAFindingOutrankUnavailable(t *testing.T) {
 	argvs := [][]string{{"a"}, {"b"}}

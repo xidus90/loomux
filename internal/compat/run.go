@@ -18,6 +18,7 @@ import (
 
 	"github.com/xidus90/loomux/internal/code/model"
 	"github.com/xidus90/loomux/internal/code/query"
+	"github.com/xidus90/loomux/internal/verify"
 )
 
 // LaneResult is how one lane of a check ended: its name (<kind>/<stack>),
@@ -300,19 +301,58 @@ func installComposer(dir string, e Entry) error {
 // installNPM fills node_modules/ of a Node fixture from its
 // package-lock.json: the lanes run their tools from node_modules/.bin and
 // are unavailable without it. A fixture without a lock has nothing to
-// install.
+// install. A package the entry holds at another version than the fixture, as
+// a probe does, npm installs over the lock, and the peers of a pre-release
+// are not asked: no range admits one.
 func installNPM(dir string, e Entry) error {
 	if e.Runtime != "node" {
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(dir, "package-lock.json")); err != nil {
+	moved, err := movedPackages(dir, e)
+	if err != nil {
+		return err
+	}
+	args := []string{"ci", "--no-audit", "--no-fund"}
+	if len(moved) > 0 {
+		args = append([]string{"install", "--save-exact", "--no-audit", "--no-fund"}, moved...)
+		if slices.ContainsFunc(moved, func(m string) bool { return strings.Contains(m[strings.LastIndex(m, "@"):], "-") }) {
+			args = append(args, "--legacy-peer-deps")
+		}
+	} else if _, err := os.Stat(filepath.Join(dir, "package-lock.json")); err != nil {
 		return nil
 	}
-	out, err := npm(dir, "ci", "--no-audit", "--no-fund")
+	out, err := npm(dir, args...)
 	if err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(string(out)))
 	}
 	return nil
+}
+
+// movedPackages are the packages of e, as name@version, that the
+// package.json in dir pins at another version.
+func movedPackages(dir string, e Entry) ([]string, error) {
+	if len(e.Packages) == 0 {
+		return nil, nil
+	}
+	var doc struct{ Dependencies, DevDependencies map[string]string }
+	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("package.json: %w", err)
+	}
+	var moved []string
+	for _, name := range slices.Sorted(maps.Keys(e.Packages)) {
+		switch cmp.Or(doc.Dependencies[name], doc.DevDependencies[name]) {
+		case "":
+			return nil, fmt.Errorf("package %s: package.json does not pin it", name)
+		case e.Packages[name]:
+		default:
+			moved = append(moved, name+"@"+e.Packages[name])
+		}
+	}
+	return moved, nil
 }
 
 // configureCMake configures build/ in the entry's C++ standard: the lanes on
@@ -421,14 +461,19 @@ func requirement(name, spec string) string {
 // pinTools appends the entry's tools as [verify.<stack>.tools] to the work
 // copy's config.
 func pinTools(dir string, e Entry) error {
-	if len(e.Tools) == 0 {
+	tools := e.Tools
+	if e.Runtime == "sqlfluff" {
+		// The one tool that is the runtime of its stack.
+		tools = map[string]string{"sqlfluff": cmp.Or(e.Pre, e.Version+".*")}
+	}
+	if len(tools) == 0 {
 		return nil
 	}
 	cfg := filepath.Join(dir, ".loomux", "config.toml")
 	old, _ := os.ReadFile(cfg) // no fixture has one yet
 	pins := fmt.Sprintf("\n[verify.%s.tools]\n", e.Stack)
-	for _, name := range slices.Sorted(maps.Keys(e.Tools)) {
-		pins += fmt.Sprintf("%s = %q\n", name, e.Tools[name])
+	for _, name := range slices.Sorted(maps.Keys(tools)) {
+		pins += fmt.Sprintf("%s = %q\n", name, tools[name])
 	}
 	return errors.Join(os.MkdirAll(filepath.Dir(cfg), 0o755), os.WriteFile(cfg, append(old, pins...), 0o644))
 }
@@ -441,7 +486,8 @@ func applyBreak(dir string, b *Break) error {
 	return errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(b.Content), 0o644))
 }
 
-// judge holds each lane to ok, and each kind to a lane that ran. In a run of
+// judge holds each lane to ok, and each kind to a lane that ran; one that
+// stands aside for another stack's lane is neither. In a run of
 // a break, its kind and those it also breaks must end failed, in its stack's
 // lanes alone when it names one, and a lane behind them may be blocked; only
 // a red lane blocks, and any other red is a line of its own.
@@ -450,6 +496,7 @@ func judge(results []LaneResult, kinds []string, b *Break) []string {
 	if b != nil {
 		broken = append([]string{b.Kind}, b.Also...)
 	}
+	results = slices.DeleteFunc(slices.Clone(results), func(r LaneResult) bool { return r.State == string(verify.StateNotApplicable) })
 	var lines []string
 	for _, k := range kinds {
 		if !slices.ContainsFunc(results, func(r LaneResult) bool { return kindOf(r) == k }) {

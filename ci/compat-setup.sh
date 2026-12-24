@@ -5,7 +5,7 @@
 # addon's own folder in <root>/addons/<Name>, Python and C++'s clang-tidy,
 # clang-format and gcovr through uv, Maven for Java in <root>/apache-maven-*
 # (its bin goes onto the PATH of later steps), the Rust toolchain through
-# rustup. Go, .NET, the JDK, PHP with Composer, Node and cargo-llvm-cov are
+# rustup, Bash from its source into <root>/bash with bats and shellcheck. Go, .NET, the JDK, PHP with Composer, Node and cargo-llvm-cov are
 # set up by the workflow, which rebuilds loomux with the Go when
 # rebuild=true: a Go above the toolchain of go.mod is one loomux was never
 # built with. The description is the JSON of `dev compat run --describe`; it
@@ -168,7 +168,8 @@ rust)
 		--component clippy --component rustfmt --component llvm-tools-preview
 	;;
 python) uv python install "$install" ;;
-go | dotnet | php | node) ;;
+# uvx fetches sqlfluff at the version the run pins.
+go | dotnet | php | node | sqlfluff) ;;
 cpp)
 	# CMake and GCC are the runner's. The wheels bring clang-tidy pinned and
 	# without root, its run-clang-tidy as run-clang-tidy.py: the preset calls
@@ -183,6 +184,36 @@ cpp)
 	uv tool install gcovr==8.8
 	if [ -n "${GITHUB_PATH:-}" ]; then
 		uv tool dir --bin >>"$GITHUB_PATH"
+	fi
+	;;
+bash)
+	# GNU publishes Bash as source alone; $install names the archive of a
+	# pre-release too. The checksum holds for the listed version, a probe's
+	# is not known yet. bats runs on the first bash of the PATH, so the built
+	# one goes there.
+	if [ "$os" != Linux ]; then
+		echo "compat-setup: Bash runs on Linux only (internal/compat/matrix.go)" >&2
+		exit 1
+	fi
+	tar=bash-$install.tar.gz
+	mkdir -p "$root/dl"
+	curl -fsSL --retry 3 -o "$root/dl/$tar" "https://ftp.gnu.org/gnu/bash/$tar"
+	if [ "$install" = 5.3 ]; then
+		(cd "$root/dl" && echo "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba  $tar" | sha256sum -c -)
+	fi
+	tar -xzf "$root/dl/$tar" -C "$root/dl"
+	(
+		cd "$root/dl/bash-$install"
+		./configure --prefix="$root/bash" --without-bash-malloc >build.log 2>&1 && make -j4 install >>build.log 2>&1
+	) || { tail -n 40 "$root/dl/bash-$install/build.log" >&2; exit 1; }
+	"$root/bash/bin/bash" --version | head -n 1
+	rm -rf "$root/dl/bats"
+	git clone -q --depth 1 --branch v1.14.0 https://github.com/bats-core/bats-core "$root/dl/bats"
+	"$root/bash/bin/bash" "$root/dl/bats/install.sh" "$root/bash"
+	uv tool install shellcheck-py==0.12.0.1
+	if [ -n "${GITHUB_PATH:-}" ]; then
+		uv tool dir --bin >>"$GITHUB_PATH"
+		echo "$root/bash/bin" >>"$GITHUB_PATH"
 	fi
 	;;
 java)

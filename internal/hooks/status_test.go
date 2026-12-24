@@ -83,7 +83,7 @@ func TestRunStatusAllStacks(t *testing.T) {
 		"project.godot":      "",
 		"CMakeLists.txt":     "cmake_minimum_required(VERSION 3.20)",
 		"tsconfig.json":      "{}",
-		"package.json":       "{}",
+		"package.json":       `{"devDependencies": {"vue": "3"}}`,
 		"App.vue":            "<template></template>",
 		"App.svelte":         "<script></script>",
 		"style.css":          "body {}",
@@ -129,8 +129,8 @@ func TestRunStatusAllStacks(t *testing.T) {
 		"svelte (*.svelte) types: npx svelte-check [preset]",
 		"css (*.css, *.less, *.sass, *.scss) lint: {stylelint} {stylelint-config} {file} [preset]",
 		"html (*.htm, *.html) lint: {html-validate} --preset standard {file} [preset]",
-		"shell (*.bash, *.sh, *.zsh) lint: shellcheck {file} [preset]",
-		"sql (*.sql) lint: sqlfluff lint {file} [preset]",
+		"shell (*.bash, *.bats, *.sh, *.zsh) lint: shellcheck -x -P SCRIPTDIR {file} [preset]",
+		"sql (*.sql) lint: uvx sqlfluff lint {file} [preset]",
 		"rust (*.rs) lint: cargo fmt --check -- {file} [preset]",
 		"rust (*.rs) types: cargo check --workspace --all-targets [preset]",
 		"go (*.go) lint: go vet ./... ; {loomux} check gofmt {file} [preset, parallel]",
@@ -441,8 +441,8 @@ func TestUnavailableLanes(t *testing.T) {
 
 	// {loomux} is this binary and names nothing to install.
 	missing := unavailableLanes(lanes("shell", "go"), nothing)
-	if len(missing) != 2 || missing[0] != "go" || missing[1] != "shellcheck" {
-		t.Fatalf("expected [go shellcheck] sorted, got %v", missing)
+	if !slices.Equal(missing, []string{"bats", "go", "shellcheck"}) {
+		t.Fatalf("expected [bats go shellcheck] sorted, got %v", missing)
 	}
 
 	if got := unavailableLanes(lanes("shell", "go"), everything); len(got) != 0 {

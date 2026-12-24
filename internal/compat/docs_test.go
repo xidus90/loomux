@@ -32,6 +32,9 @@ func rowOf(e Entry) string {
 	for name, v := range e.Crates {
 		tools = append(tools, name+" "+v+" (crate)")
 	}
+	for name, v := range e.Packages {
+		tools = append(tools, name+" "+v+" (npm)")
+	}
 	slices.Sort(tools)
 	return fmt.Sprintf("| %s | %s | %s | %s | %s | %s | %s |",
 		e.Stack, e.Runtime, e.Version, e.Fixture, cell(addons), cell(tools), cell(e.Kinds))

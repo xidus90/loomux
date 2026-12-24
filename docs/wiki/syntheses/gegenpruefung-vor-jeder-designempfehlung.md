@@ -8,8 +8,8 @@ sources:
   - id: architektur-grundsaetze
     resource: brain://project/loomux/docs/wiki/topics/architektur-grundsaetze.md
     doc_id: 01M3534TGBXM1EXAPD4B6S30TN
-    content_hash: "sha256:0aee064ff91238478ecb716783552e98e2b88a114fdc4553abe879fdef8351c2"
-    revision: 19
+    content_hash: "sha256:e6092faa2f05c689bebc5c390a24f54fb3a652d6d39879513ef46f26f2cef06b"
+    revision: 21
 ---
 
 # Gegenprüfung vor jeder Designempfehlung

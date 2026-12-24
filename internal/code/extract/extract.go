@@ -184,9 +184,18 @@ type Import struct {
 	// list renames too gets one more, without Alias, for its own name.
 	// In HTML, "script" is a <script src> and "stylesheet" a <link
 	// rel="stylesheet" href>, the path as written. CSS leaves it "";
-	// SCSS has "use", "forward" and "import" for its three at-rules.
+	// SCSS has "use", "forward" and "import" for its three at-rules. In
+	// Vue, "script" and "stylesheet" are the src of a <script> and a
+	// <style>; what the scripts import is their parts'.
+	// In a shell script, "source" is a sourced file and "run" a script it
+	// runs; a Path that starts with ScriptDir starts in the script's own
+	// directory.
 	Kind string `json:"kind,omitempty"`
 }
+
+// ScriptDir stands for a shell script's own directory at the start of an
+// import's path, whichever idiom the script spells it in.
+const ScriptDir = "${0%/*}"
 
 // RawEdge is an edge whose target is not resolved yet.
 //
@@ -236,6 +245,8 @@ type RawEdge struct {
 	// structure: a path before a parenthesis, named like a call. "guess."
 	// marks a name between "." and a parenthesis, a method call with no
 	// Receiver.
+	// On a contains edge of SQL, "temp" marks a temporary table or view, which
+	// no other file can mean.
 	// On a references edge, a Godot namespace -- "godot.method" or
 	// "godot.signal" -- marks a C++ binding: Specifier is the name Godot
 	// knows, Receiver the class and Name the bound method, empty for a
@@ -251,7 +262,9 @@ type RawEdge struct {
 	// and the pages themselves.
 	// An HTML page hands over from its file node: "css.class" on a
 	// references edge for each class of a class attribute, "js.function"
-	// on a calls edge for the function an on* attribute calls. On an SCSS
+	// on a calls edge for the function an on* attribute calls. In a Vue
+	// component "css.class" is the same, and "component" marks a component
+	// tag on a references edge, <ns.X> with the Receiver ns. On an SCSS
 	// calls edge, "mixin" marks an @include and "function" a call in a
 	// value.
 	// Empty everywhere else.

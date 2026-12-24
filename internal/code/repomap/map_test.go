@@ -264,6 +264,17 @@ func TestBuildNamesECMAScriptByItsLanguage(t *testing.T) {
 	}
 }
 
+// .sh and .bash files count as shell, the name their extractor reports.
+func TestBuildNamesShellByItsLanguage(t *testing.T) {
+	for _, p := range []string{"ci/gate.sh", "test/helper.bash"} {
+		g := &model.Graph{Nodes: []model.Node{{ID: model.NodeID(p), Path: p, Name: p, Kind: model.KindFile}}}
+		m := repomap.Build(g, nil, repomap.Options{})
+		if !slices.Equal(m.Totals.Languages, []string{"shell"}) {
+			t.Errorf("%s: languages = %v, want shell alone", p, m.Totals.Languages)
+		}
+	}
+}
+
 // A .php file counts as php, the name its extractor reports.
 func TestBuildNamesPHPByItsLanguage(t *testing.T) {
 	g := &model.Graph{Nodes: []model.Node{
@@ -275,10 +286,10 @@ func TestBuildNamesPHPByItsLanguage(t *testing.T) {
 	}
 }
 
-// .css, .scss, .html and .htm files count as css, scss and html, the names
+// .css, .scss, .html, .htm, .vue and .svelte files count as css, scss, html, vue and svelte, the names
 // their extractors report.
 func TestBuildNamesStylesheetsByTheirLanguage(t *testing.T) {
-	for p, want := range map[string]string{"web/site.css": "css", "web/_base.scss": "scss", "web/index.html": "html", "web/old.htm": "html"} {
+	for p, want := range map[string]string{"web/site.css": "css", "web/_base.scss": "scss", "web/index.html": "html", "web/old.htm": "html", "src/App.vue": "vue", "src/App.svelte": "svelte"} {
 		g := &model.Graph{Nodes: []model.Node{{ID: model.NodeID(p), Path: p, Name: p, Kind: model.KindFile}}}
 		m := repomap.Build(g, nil, repomap.Options{})
 		if !slices.Equal(m.Totals.Languages, []string{want}) {

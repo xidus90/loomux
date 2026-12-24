@@ -36,6 +36,7 @@ ignored = [".txt", ".json", ".yaml", ".yml", ".toml", ".svg", ".png", ".jpg", ".
 ".sh" = "shell"
 ".bash" = "shell"
 ".zsh" = "shell"
+".bats" = "shell"
 ".sql" = "sql"
 ".rs" = "rust"
 ".md" = "wiki"
@@ -422,6 +423,13 @@ commands = ["npx biome check ."]
 on_file = ["npx biome check {file}"]
 when_found = ["node_modules/.bin/biome"]
 
+# tsc cannot read what a .ts file imports from a component; vue-tsc can.
+[[stack.typescript.variant]]
+when = "vue-tsc"
+[stack.typescript.variant.types]
+commands = ["npx vue-tsc --noEmit"]
+when_found = ["./tsconfig.json", "node_modules/.bin/vue-tsc"]
+
 # Jest replaces vitest where the area names it. --ci fails on a missing
 # snapshot instead of writing it; jest's default provider honours istanbul
 # ignore, which linecov's nyc profile reads from the same report.
@@ -465,11 +473,131 @@ commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached -
 commands = ["{loomux} check rules --cached"]
 on_file  = ["{loomux} check rules"]
 
+# A Vue project's tools are JavaScript's; where the area is a typescript
+# stack too, the plan runs each lane for one of the two alone.
+[stack.vue]
+tests_when = ["*.test.*", "*.spec.*", "__tests__/"]
+
+[stack.vue.lint]
+commands = ["npx eslint ."]
+on_file = ["npx eslint --cache {file}"]
+when_found = ["node_modules/.bin/eslint"]
+
+[[stack.vue.variant]]
+when = "biome"
+[stack.vue.variant.lint]
+commands = ["npx biome check ."]
+on_file = ["npx biome check {file}"]
+when_found = ["node_modules/.bin/biome"]
+
+[[stack.vue.variant]]
+when = "jest"
+[stack.vue.variant.test]
+commands = ["npx jest --ci"]
+measuring = "npx jest --ci --coverage --coverageReporters=lcov"
+when_found = ["node_modules/.bin/jest"]
+[stack.vue.variant.coverage]
+commands = ["{loomux} check linecov --report coverage/lcov.info"]
+measure = "npx jest --ci --coverage --coverageReporters=lcov"
+after = "test"
+when_found = ["node_modules/.bin/jest"]
+
+# create-vue and create-vite write a tsconfig.json that only references
+# tsconfig.app.json: without --build no file of the project is checked.
+[[stack.vue.variant]]
+when = "tsconfig-app"
+[stack.vue.variant.types]
+commands = ["npx vue-tsc --build"]
+when_found = ["./tsconfig.json", "node_modules/.bin/vue-tsc"]
+
 [stack.vue.types]
 commands = ["npx vue-tsc --noEmit"]
+when_found = ["./tsconfig.json", "node_modules/.bin/vue-tsc"]
+
+[stack.vue.test]
+commands = ["npx vitest run"]
+measuring = "npx vitest run --coverage --coverage.reporter=lcov"
+when_found = ["node_modules/.bin/vitest", "package.json:vitest"]
+
+[stack.vue.coverage]
+commands = ["{loomux} check linecov --report coverage/lcov.info"]
+measure = "npx vitest run --coverage --coverage.reporter=lcov"
+after = "test"
+when_found = ["node_modules/.bin/vitest", "package.json:vitest", "node_modules/@vitest/coverage-v8/package.json"]
+
+[stack.vue.graph]
+commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached --threshold 5"]
+
+[stack.vue.rules]
+commands = ["{loomux} check rules --cached"]
+on_file  = ["{loomux} check rules"]
+
+# Svelte's tools are those of the JavaScript project around the components;
+# where the area is a typescript stack too, the plan runs each lane for one of
+# the two alone (nodeNote in plan.go).
+# eslint reads a .svelte file where the project's configuration has
+# eslint-plugin-svelte in it; biome reads the script, and the whole component
+# with its html.experimentalFullSupportEnabled.
+[stack.svelte]
+tests_when = ["*.test.*", "*.spec.*", "__tests__/"]
+
+[stack.svelte.lint]
+commands = ["npx eslint ."]
+on_file = ["npx eslint --cache {file}"]
+when_found = ["node_modules/.bin/eslint"]
+
+[[stack.svelte.variant]]
+when = "biome"
+[stack.svelte.variant.lint]
+commands = ["npx biome check ."]
+on_file = ["npx biome check {file}"]
+when_found = ["node_modules/.bin/biome"]
+
+[[stack.svelte.variant]]
+when = "jest"
+[stack.svelte.variant.test]
+commands = ["npx jest --ci"]
+measuring = "npx jest --ci --coverage --coverageReporters=lcov"
+when_found = ["node_modules/.bin/jest"]
+[stack.svelte.variant.coverage]
+commands = ["{loomux} check linecov --report coverage/lcov.info"]
+measure = "npx jest --ci --coverage --coverageReporters=lcov"
+after = "test"
+when_found = ["node_modules/.bin/jest"]
+
+# create-vite writes a tsconfig.json that only references tsconfig.app.json;
+# svelte-check follows no reference and is red over it without a finding.
+#
+# svelte-check exits non-zero on an error and not on a warning. It reads the
+# .ts and .js files of the project's tsconfig.json as well, so typescript's
+# tsc stands aside for it.
+[[stack.svelte.variant]]
+when = "tsconfig-app"
+[stack.svelte.variant.types]
+commands = ["npx svelte-check --tsconfig ./tsconfig.app.json"]
+when_found = ["node_modules/.bin/svelte-check"]
 
 [stack.svelte.types]
 commands = ["npx svelte-check"]
+when_found = ["node_modules/.bin/svelte-check"]
+
+[stack.svelte.test]
+commands = ["npx vitest run"]
+measuring = "npx vitest run --coverage --coverage.reporter=lcov"
+when_found = ["node_modules/.bin/vitest", "package.json:vitest"]
+
+[stack.svelte.coverage]
+commands = ["{loomux} check linecov --report coverage/lcov.info"]
+measure = "npx vitest run --coverage --coverage.reporter=lcov"
+after = "test"
+when_found = ["node_modules/.bin/vitest", "package.json:vitest", "node_modules/@vitest/coverage-v8/package.json"]
+
+[stack.svelte.graph]
+commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached --threshold 5"]
+
+[stack.svelte.rules]
+commands = ["{loomux} check rules --cached"]
+on_file  = ["{loomux} check rules"]
 
 # The tool placeholders run the project's own tool where node_modules/.bin of
 # the area or a directory above it has one, else the pinned version through
@@ -510,12 +638,38 @@ commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached -
 commands = ["{loomux} check rules --cached"]
 on_file  = ["{loomux} check rules"]
 
-[stack.shell.lint]
-on_file = ["shellcheck {file}"]
+[stack.shell]
+tests_when = ["*.bats"]
 
+# shellcheck reads a sourced file only with -x or when the command names it,
+# and looks for it in the working directory: -P SCRIPTDIR adds the script's
+# own. Without the two an edit would fail for the source line alone.
+[stack.shell.lint]
+commands = ["shellcheck -x -P SCRIPTDIR {shell-files}"]
+on_file = ["shellcheck -x -P SCRIPTDIR {file}"]
+
+[stack.shell.test]
+commands = ["bats {bats-files}"]
+
+[stack.shell.graph]
+commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached --threshold 5"]
+
+[stack.shell.rules]
+commands = ["{loomux} check rules --cached"]
+on_file  = ["{loomux} check rules"]
+
+# sqlfluff reads nothing without a dialect, which only the project can name:
+# until one is configured the lane is unavailable (plan.go).
 [stack.sql.lint]
-commands = ["sqlfluff lint ."]
-on_file = ["sqlfluff lint {file}"]
+commands = ["uvx {from:sqlfluff} sqlfluff lint ."]
+on_file = ["uvx {from:sqlfluff} sqlfluff lint {file}"]
+
+[stack.sql.graph]
+commands = ["{loomux} check graph-fresh", "{loomux} check blast-audit --cached --threshold 5"]
+
+[stack.sql.rules]
+commands = ["{loomux} check rules --cached"]
+on_file  = ["{loomux} check rules"]
 
 # The tests_when entries: #[test], an attribute path ending in ::test
 # (tokio::test, with or without arguments), a tests/ directory.

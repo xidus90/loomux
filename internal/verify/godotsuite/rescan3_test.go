@@ -113,9 +113,11 @@ func TestRescanOfAGodot3ProjectReportsEachFailure(t *testing.T) {
 	// output says why, not a list it never had the time to write.
 	t.Run("engine exits at once", func(t *testing.T) {
 		root, _, _ := godot3Rescan(t, false)
-		start := func(child.Spec) child.Result { return child.Result{Code: 1, Stdout: "crash at start"} }
+		start := func(child.Spec) child.Result {
+			return child.Result{Code: 1, Ended: "exit status 1", Stdout: "crash at start"}
+		}
 		_, err := Rescan(RescanOptions{Root: root, Godot: "g", Start: start, Status: okStatus})
-		if err == nil || err.Error() != "the engine failed: crash at start" {
+		if err == nil || err.Error() != "the engine failed (exit status 1): crash at start" {
 			t.Fatalf("%v", err)
 		}
 	})

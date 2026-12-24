@@ -206,7 +206,7 @@ lint = "make lint"
 | `<stack>.<kind>` | string, list, `false` or table | How one kind runs for one stack; see below. |
 | `gdscript.import_check` | boolean | Default `true`: a `test` or `coverage` lane the project configures for GDScript is `unready` until the Godot editor has imported the project (`.godot/global_script_class_cache.cfg`); the note names `loomux godot rescan`, which imports the project and keeps its `project.godot`. |
 | `gdscript.godot` | string | The Godot binary `{godot}` names, relative to the root or absolute. Checked after `GODOT_BIN` and before `GODOT_BIN_DIR` and `PATH`, and held to the line the project wants: a binary of another line is refused, not passed over. |
-| `python.tools`, `gdscript.tools` | table of tool to version | Pins the version of a tool the presets bring themselves: `ruff`, `mypy`, `pytest`, `coverage` for Python, `gdtoolkit` for GDScript (`tools = { ruff = "0.6.*", mypy = ">=1.16,<2" }`). A version without an operator means `==`. Unset, a lane runs the newest version, as without the key. A tool the stack's presets do not bring, a version with a space or a quote, and `tools` under any other stack are load errors. The variants that run the project's own type checker (`uv run pyright`, `uv run mypy`) are not affected: the project pins that tool itself. |
+| `python.tools`, `gdscript.tools`, `sql.tools` | table of tool to version | Pins the version of a tool the presets bring themselves: `ruff`, `mypy`, `pytest`, `coverage` for Python, `gdtoolkit` for GDScript, `sqlfluff` for SQL (`tools = { ruff = "0.6.*", mypy = ">=1.16,<2" }`). A version without an operator means `==`. Unset, a lane runs the newest version, as without the key. A tool the stack's presets do not bring, a version with a space or a quote, and `tools` under any other stack are load errors. The variants that run the project's own type checker (`uv run pyright`, `uv run mypy`) are not affected: the project pins that tool itself. |
 
 Every other key is a load error that names the file and the key, on every
 level: `[verify]`, `[verify.<stack>]` and `[verify.<stack>.<kind>]`. So is
@@ -242,7 +242,9 @@ nothing changes: the lane is not planned and `--show` prints no row for it.
   (`go.mod`, `pyproject.toml`, `CMakeLists.txt`, `tsconfig.json` beside
   `package.json`, `package.json` above a JavaScript or TypeScript file that
   is neither tooling configuration at its side nor in a nested package,
-  `project.godot`, `Cargo.toml`, `*.sh`, …), and also every member a
+  `package.json` that names `vue` or `nuxt` above a `.vue` file,
+  `package.json` above a `.svelte` file, `svelte.config.js`,
+  `project.godot`, `Cargo.toml`, `*.sh`, `*.sql`, …), and also every member a
   JavaScript workspace declares, at any depth: the patterns of `workspaces`
   in the root's `package.json` (also Yarn's `{"packages": […]}`) and of
   `packages` in `pnpm-workspace.yaml`, a leading `!` excluding, each
@@ -255,8 +257,10 @@ nothing changes: the lane is not planned and `--show` prints no row for it.
   at least one kind a command runs in the root, even where detection found
   nothing.
 - `.js`, `.mjs`, `.cjs` and `.jsx` belong to `typescript`, as do `.ts`,
-  `.mts`, `.cts` and `.tsx`; there is no `javascript`. Godot
-  code is `gdscript`.
+  `.mts`, `.cts` and `.tsx`; there is no `javascript`. That holds in a
+  Vue or Svelte project too, for `.svelte.js` and `.svelte.ts` as well;
+  `vue` has the `.vue` files and `svelte` the `.svelte` ones. Godot code is
+  `gdscript`.
 - `wiki` knows only `lint = false`, which switches off both wiki lanes that
   run in loomux's own process: the lint of the edited page in the post-edit
   hook, and `lint/wiki`, the lint over the whole bundle that `loomux check`
@@ -317,11 +321,14 @@ The keys of the table form:
   and started directly; there is no `cmd /c` and no `sh -c`. Pipes, `&&` and
   globbing by a shell do not exist.
 - Before any command starts, its tool must be on the `PATH` (also for
-  configured commands); otherwise the lane is `missing-tool`.
+  configured commands); otherwise the lane is `missing-tool`. Without
+  `shellcheck`, `bats` or the `uvx` that fetches sqlfluff, none of which a
+  project's package manager brings along, a check's lane is `unavailable`
+  instead; an edit still names the tool.
 
 #### Placeholders
 
-Only these names are replaced, each inside one argument (the php, html and css ones may stand for several); every other brace
+Only these names are replaced, each inside one argument (the php, html, css and shell ones may stand for several); every other brace
 stays literal (`-run 'Test{A,B}'`).
 
 | Placeholder | Value |
@@ -341,6 +348,7 @@ stays literal (`-run 'Test{A,B}'`).
 | `{stylelint-config}` | `css` only, as above. No argument at all where the project has a stylelint configuration: from the area upwards, for an edit from the file's directory upwards, one of `.stylelintrc` and `.stylelintrc.{json,yaml,yml,js,ts,cjs,mjs}`, the same names in `.config/` without the leading dot, `stylelint.config.{js,ts,cjs,mjs}`, or a `package.json` with a `stylelint` key. Else `--config` and loomux's default configuration, `verify/stylelint.config.mjs` in the [state directory](#machine-wide-settings-configtoml-in-the-state-directory), which extends stylelint-config-standard-scss; `loomux check` and the hooks write it there before the lanes start, never into the work tree. A configuration only in a subdirectory of the area is not found for the area's whole check, nor is a global one (`~/.config/stylelint/…`): there the default is passed too. An edit of a `.less` or `.sass` file without the project's configuration is `unavailable` (`no stylelint configuration for .less`): the default reads SCSS. |
 | `{css-files}` | `css` only, as above: no list of files but `--allow-empty-input`, one `--ignore-pattern **/<dir>/**` for each directory the code graph's walk prunes (`node_modules`, `dist`, `build`, `coverage`, `htmlcov`, `vendor` and the others), `--ignore-pattern **/*.min.css` and the glob `**/*.{css,scss}`; stylelint's glob passes dot directories by itself. |
 | `{html-files}` | `html` only, as above, standing alone and once per command: the area's `.html` and `.htm` files, relative and sorted, outside dot directories and the directories the code graph's walk prunes, each an argument of its own. html-validate has no switch to leave a directory out. A long list is split over several commands of the lane, each below 8000 characters, on every system: on Windows `npx` is `npx.cmd`, which cmd.exe runs, and cmd.exe takes at most 8191. With no page the lane is `unavailable` (`none found: *.html, *.htm`). |
+| `{shell-files}`, `{bats-files}` | `shell` only, standing alone and once per command: the area's `.sh`, `.bash` and `.bats` files, or its `.bats` files alone, listed and split as `{html-files}` is. Like there, a nested repository (a directory with a `.git` of its own, such as a submodule with Bats' helper libraries) is left out. With no file the lane is `unavailable` (`none found: *.bats`). |
 | `{godot}` | `gdscript` only, anywhere else a load error. The line comes from the area's `project.godot`: `config/features` names major and minor, and where it is absent — a Godot 3 project from 3.1 on — `config_version=4` stands for the whole 3 line, of which only the major version is compared. A `config_version` that names no line of its own, `5` without `config/features` included, leaves the lane `unready`. A binary named in `GODOT_BIN` or `[verify.gdscript] godot` is held to that line: one of another line is refused, not passed over, since naming it was deliberate. Where neither names one, the engines of `GODOT_BIN_DIR` (its files whose name begins with `godot`, in name order) and then `godot`/`godot4` on the `PATH` are asked in turn, and the first that fits the line wins. On Windows the `_console.exe` beside a found `.exe` is taken, since the window build writes nothing to stdout. A mono build is required where the project has a `[dotnet]` section. No candidate fitting is `unready`, naming the version found and the line wanted; no candidate at all is `missing-tool`, saying what was looked at. Each distinct binary is asked once per run, for at most 30 s; at a turn end and in an edit the wait counts against the budget, and a lane whose binary could not be asked in time ends as `budget`, never as a mismatch. |
 
 Go lanes run with the go tool's work directory and build cache under the
@@ -387,9 +395,9 @@ shapes no kind, such as `maven`, wins them all.
 |---|---|---|---|---|
 | go | `go vet ./...`, `{loomux} check gofmt .` (threaded) | — | `go test ./... -count=1` | `{loomux} check gocover --profile {coverprofile}` |
 | python | `uvx ruff check . --output-format=concise` | `uv run --with mypy mypy --no-error-summary --no-pretty --exclude-gitignore .`; with `pyright`: `uv run pyright`; with `mypy`: `uv run mypy --no-error-summary --no-pretty` | `uv run --with pytest pytest -q --tb=short --no-header` | `uv run --with coverage coverage report --skip-covered --skip-empty -m` |
-| typescript | `npx eslint .`; with `biome`: `npx biome check .` | `npx tsc --noEmit` | `npx vitest run`; with `jest`: `npx jest --ci` | `{loomux} check linecov --report coverage/lcov.info`, measured by `npx vitest run --coverage --coverage.reporter=lcov`; with `jest`: by `npx jest --ci --coverage --coverageReporters=lcov` |
-| vue | — | `npx vue-tsc --noEmit` | — | — |
-| svelte | — | `npx svelte-check` | — | — |
+| typescript | `npx eslint .`; with `biome`: `npx biome check .` | `npx tsc --noEmit`; with `vue-tsc`: `npx vue-tsc --noEmit` | `npx vitest run`; with `jest`: `npx jest --ci` | `{loomux} check linecov --report coverage/lcov.info`, measured by `npx vitest run --coverage --coverage.reporter=lcov`; with `jest`: by `npx jest --ci --coverage --coverageReporters=lcov` |
+| vue | as typescript | `npx vue-tsc --noEmit`; with `tsconfig-app`: `npx vue-tsc --build` | as typescript | as typescript |
+| svelte | as typescript | `npx svelte-check`; with `tsconfig-app`: `npx svelte-check --tsconfig ./tsconfig.app.json` | as typescript | as typescript |
 | css | `{stylelint} {stylelint-config} {css-files}` | — | — | — |
 | html | `{html-validate} --preset standard {html-files}` (html-validate takes the preset only where it finds no configuration of the project); with `htmlhint`: `{htmlhint} {html-files}` | — | — | — |
 | gdscript | `uvx --python <3.15 --with setuptools<81 --from gdtoolkit gdlint .`, `uvx --python <3.15 --with setuptools<81 --from gdtoolkit gdformat --check .` | — | `{loomux} check godot-suite --godot {godot}` (with `gdUnit4`), `{loomux} check gut-suite --godot {godot}` (with GUT) | `{loomux} check linecov --report {coverdata}` (with `gdUnit4` and `NanoCoverage`) |
@@ -397,8 +405,8 @@ shapes no kind, such as `maven`, wins them all.
 | cpp | `run-clang-tidy -p build -quiet` | `cmake --build build --parallel` | `ctest --test-dir build --output-on-failure` | `gcovr --root . --object-directory build --fail-under-line 100 --txt` |
 | java | `mvn -B -q checkstyle:check` (where `pom.xml` names `maven-checkstyle-plugin`); with `gradle`: `{gradle} checkstyleMain checkstyleTest` (where a `build.gradle*` names `checkstyle`) | `mvn -B -q -DskipTests compile test-compile`; with `gradle`: `{gradle} compileJava compileTestJava` | `mvn -B -q test`; with `gradle`: `{gradle} test` | `{loomux} check linecov --report target/site/jacoco/jacoco.xml --report */target/site/jacoco/jacoco.xml`, measured by `mvn` with `org.jacoco:jacoco-maven-plugin:0.8.16:prepare-agent` and `:report`; with `gradle`: `{gradle} jacocoTestReport` and `check linecov` on `build/reports/jacoco/test/jacocoTestReport.xml` (where a `build.gradle*` names `jacoco`) |
 | php | `php vendor/bin/phpcs {phpcs-standard} {phpcs-files}`; for an edit also `php -l {file}` | `php vendor/bin/phpstan analyse --no-progress {phpstan-defaults}` | `php vendor/bin/phpunit` | `{loomux} check linecov --report {coverdata}`, measured by `php -d xdebug.mode=coverage vendor/bin/phpunit --coverage-cobertura {coverdata}` |
-| shell | only `on_file` | — | — | — |
-| sql | `sqlfluff lint .` | — | — | — |
+| shell | `shellcheck -x -P SCRIPTDIR {shell-files}` | — | `bats {bats-files}` (where a `.bats` file exists) | — |
+| sql | `uvx sqlfluff lint .` (where a sqlfluff configuration names a `dialect`) | — | — | — |
 | rust | `cargo clippy --workspace --all-targets --config 'build.warnings="deny"'`, `cargo fmt --all --check` | `cargo check --workspace --all-targets` | `cargo test --workspace` (where a `.rs` file holds `#[test]` or a directory `tests/` exists) | `{loomux} check linecov --report {coverprofile}`, measured by `cargo-llvm-cov llvm-cov --workspace --lcov --output-path {coverprofile}` |
 
 - The Python lanes bring their tools with `uv run --with`: a project that
@@ -422,7 +430,17 @@ shapes no kind, such as `maven`, wins them all.
   `excluded_directories` in `.gdlintrc` (gdtoolkit 3.2.8 and later) and in
   `.gdformatrc` (4.3.0 and later). Both files are YAML; a directory is matched
   by name at any depth, and only `.git` is excluded by default.
-- Go, Python, GDScript, C#, C++, Java, PHP, TypeScript, CSS, HTML and Rust carry a `rules` lane, the same in each:
+- sqlfluff refuses to run without a dialect, and which one a project speaks
+  loomux cannot know. The sql `lint` therefore runs only where a `dialect` is
+  set in `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini` (section
+  `[sqlfluff]`) or `pyproject.toml` (section `[tool.sqlfluff.core]`), in the
+  area or above it, for an edit in the file's directory or above it;
+  elsewhere it is `unavailable`, as it is without a network to fetch sqlfluff
+  over. sqlfluff merges a nested configuration into the one above, so one
+  repository may hold several dialects. `uvx` runs sqlfluff alone: a project
+  that uses its dbt templater, or any plugin, writes its own `lint` under
+  `[verify.sql]`, which runs as written.
+- Go, Python, GDScript, C#, C++, Java, PHP, TypeScript, Vue, Svelte, CSS, HTML, Rust, shell and SQL carry a `rules` lane, the same in each:
   `{loomux} check rules --cached` (the commit and the turn end read the index)
   and, for an edit, `{loomux} check rules` (the working tree). See
   [`[rules]`](#rules-the-layer-map).
@@ -464,10 +482,10 @@ shapes no kind, such as `maven`, wins them all.
   (an edit formats only its own file), gdscript
   `uvx --python <3.15 --with setuptools<81 --from gdtoolkit gdlint {file}`, cpp
   `clang-format --dry-run --Werror {file}` (checks, never rewrites),
-  typescript `npx eslint --cache {file}` (biome: `npx biome check {file}`),
+  typescript, vue and svelte `npx eslint --cache {file}` (biome: `npx biome check {file}`),
   css `{stylelint} {stylelint-config} {file}`, html
   `{html-validate} --preset standard {file}` (htmlhint: `{htmlhint} {file}`), shell
-  `shellcheck {file}`, sql `sqlfluff lint {file}`, rust `cargo fmt --check -- {file}`
+  `shellcheck -x -P SCRIPTDIR {file}`, sql `uvx sqlfluff lint {file}`, rust `cargo fmt --check -- {file}`
   (cargo checks the crate or workspace; `{file}` does not narrow it).
 - The cpp `lint`, `types`, `test` and `coverage` carry `needs =
   ["build/CMakeCache.txt"]`: until the build tree is configured they are
@@ -582,6 +600,30 @@ shapes no kind, such as `maven`, wins them all.
   `check linecov` reads `coverage/lcov.info`; Jest's default provider honours
   `istanbul ignore`, which the `nyc` profile reads. With vitest and Jest side
   by side, Jest wins. Mocha and `node --test` get no test lane.
+- The vue and svelte lanes run and wait for the same tools. Where an area is a
+  typescript stack too, which a Vue or Svelte project with `.js` or `.ts`
+  files is, a check runs each of them once: the component stack carries it
+  (`vue` before `svelte`), and the other is `not-applicable` ("lint covered by
+  lint/vue"). Of `types` only typescript's stands aside, and only where the
+  component stack's checker, vue-tsc or svelte-check, is installed: it reads
+  the `.ts` files too. A table decides otherwise: a lane it shapes always runs, and the
+  stack whose table names `lint`, or `test` or `coverage`, carries that lane
+  for both, so `[verify.typescript] lint = "…"` or `lint = false` holds for
+  the components too; an armed key has to name the lane that runs. An edit checks its file with the lanes of its own
+  stack; a `.ts` file with vue-tsc where a `package.json` names `vue-tsc`
+  (variant `vue-tsc`), since tsc cannot read a component it imports.
+- ESLint reads a `.svelte` file only where the project's configuration has
+  `eslint-plugin-svelte` in it; biome reads its script, and the whole
+  component where `html.experimentalFullSupportEnabled` is on. svelte-check
+  fails on an error, not on a warning (a project that wants both sets
+  `npx svelte-check --fail-on-warnings` itself).
+- The `tsconfig-app` variant (a `tsconfig.app.json` beside a
+  `tsconfig.json`, in the area or in the root) checks with `vue-tsc --build`:
+  the `tsconfig.json` create-vue writes only references the others, and
+  `--noEmit` would check no file and pass. svelte-check follows no
+  `references`, so there the variant names `tsconfig.app.json`, which
+  create-vite writes; what only `tsconfig.node.json` holds is then not
+  checked.
 - **Measuring.** `test` measures only when `coverage` is in the same run and
   what the `when_found` of `coverage` names is found
   (go: `-covermode=set -coverprofile={coverprofile}`, python:
@@ -612,7 +654,7 @@ shapes no kind, such as `maven`, wins them all.
 #### The `graph` kind
 
 The fifth kind checks what a commit's change reaches in the code graph. Go,
-Python, GDScript, C#, C++, Java, PHP, TypeScript, CSS, HTML and Rust have a preset for it, with the same commands:
+Python, GDScript, C#, C++, Java, PHP, TypeScript, Vue, Svelte, CSS, HTML, Rust, shell and SQL have a preset for it, with the same commands:
 
 ```toml
 [stack.go.graph]
@@ -646,12 +688,12 @@ The commands run one after the other, and `blast-audit` runs even after a red
   one rebuild per area, and of several stacks with a graph command only the
   highest-ranked runs it: in a repository with Go and Python, `graph/go`
   runs and `graph/python` is `not-applicable` ("graph covered by graph/go"),
-  which leaves the verdict green. The rank is `go`, then `python`, `gdscript`, `csharp`, `cpp`, `java`, `php`, `typescript`, `css`, `html` and `rust`; a stack outside that list follows them in byte order. In a
+  which leaves the verdict green. The rank is `go`, then `python`, `gdscript`, `csharp`, `cpp`, `java`, `php`, `typescript`, `css`, `html`, `rust`, `vue`, `svelte`, `shell` and `sql`; a stack outside that list follows them in byte order. In a
   repository with a Godot project beside Go or Python, their lane carries
   and `graph/gdscript` is `not-applicable` ("graph covered by graph/go" or "graph/python");
   `graph/gdscript` carries in a project with neither. The lanes stay listed
-  in byte order, whichever carries. A stack without a graph lane (shell,
-  say) carries nothing: its lane says "no command", and the next stack with
+  in byte order, whichever carries. A stack without a graph lane
+  (`project`, say) carries nothing: its lane says "no command", and the next stack with
   one runs.
 - **Only in a check.** The edit scope plans no `graph` lane at all, as for a
   kind without a command: an `edit` profile that names `graph` never rebuilds
@@ -696,7 +738,7 @@ The commands run one after the other, and `blast-audit` runs even after a red
   of `HEAD` by the turn end and is never audited.
 - **Changing the threshold** means replacing `commands` in the table of the
   stack that carries the lane, the highest-ranked (`go`, then `python`, `gdscript`, `csharp`,
-  `cpp`, `java`, `php`, `typescript`, `css`, `html` and `rust`): `[verify.go.graph]` in a Go repository, even one with a Godot
+  `cpp`, `java`, `php`, `typescript`, `css`, `html`, `rust`, `vue`, `svelte`, `shell` and `sql`): `[verify.go.graph]` in a Go repository, even one with a Godot
   project, `[verify.python.graph]` in a Python one without Go, and
   `[verify.gdscript.graph]` only in a Godot project with neither (and so on down the rank). An
   override under a stack that stands aside is never read. Replace
@@ -739,6 +781,8 @@ profile never walks the tree.
 | php | a file `*Test.php` |
 | rust | a file `*.rs` holding `#[test]` or an attribute path ending in `::test` (`#[tokio::test]`, with or without arguments), or a directory `tests/` |
 | typescript | a file `*.test.*` or `*.spec.*`, or a directory `__tests__/` (what vitest and Jest find by default; a runner with no test to run fails). Which runner runs is the lane guard's matter: vitest needs `vitest` in a `package.json` of the area or of a directory above it up to the root (the root of a workspace declares its members' dependencies), Jest its variant |
+| vue, svelte | as typescript |
+| shell | a file `*.bats` |
 
 - No tests: `test` and `coverage` are `unavailable`.
 - A `[verify.<stack>].test` that writes the command skips the search: the
@@ -956,7 +1000,7 @@ and a human reviews it with `loomux config proposals` and applies it with
 Like `graph` it belongs to the repository root: at most one job per run,
 carried by the highest-ranked active stack with a `rules` command, in the
 rank of `graph` (`go`, then `python`, `gdscript`, `csharp`, `cpp`, `java`,
-`php`, `typescript`, `css`, `html` and `rust`). The presets of those stacks are the same:
+`php`, `typescript`, `css`, `html`, `rust`, `vue`, `svelte`, `shell` and `sql`). The presets of those stacks are the same:
 
 ```toml
 [stack.go.rules]

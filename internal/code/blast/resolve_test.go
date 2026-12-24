@@ -251,16 +251,31 @@ func TestResolveTakesAPHPNameForAFile(t *testing.T) {
 	}
 }
 
-// A name ending in .css, .scss, .html or .htm is a file query, so "css"
+// A name ending in .css, .scss, .html, .htm, .vue, .svelte or .sql is a file query, so "css"
 // never matches a mixin of that name.
 func TestResolveTakesAStylesheetNameForAFile(t *testing.T) {
-	for _, ext := range []string{"css", "scss", "html", "htm"} {
+	for _, ext := range []string{"css", "scss", "html", "htm", "vue", "svelte", "sql"} {
 		g := &model.Graph{Nodes: []model.Node{
 			{ID: model.NodeID("src/a." + ext), Path: "src/a." + ext, Name: "a." + ext, Kind: model.KindFile},
 			{ID: model.NodeID("src/a." + ext + "#" + ext), Path: "src/a." + ext, Name: ext, Kind: "mixin"},
 		}}
 		hits, err := blast.Resolve(g, "a."+ext, "")
 		if err != nil || len(hits) != 1 || hits[0].ID != model.NodeID("src/a."+ext) {
+			t.Errorf("Resolve(a.%s) = %v, %v; want the file", ext, hits, err)
+		}
+	}
+}
+
+// A name ending in .sh or .bash is a file query, so "sh" never matches a
+// function of that name.
+func TestResolveTakesAShellNameForAFile(t *testing.T) {
+	for _, ext := range []string{"sh", "bash"} {
+		g := &model.Graph{Nodes: []model.Node{
+			{ID: model.NodeID("ci/a." + ext), Path: "ci/a." + ext, Name: "a." + ext, Kind: model.KindFile},
+			{ID: model.NodeID("ci/a." + ext + "#" + ext), Path: "ci/a." + ext, Name: ext, Kind: "function"},
+		}}
+		hits, err := blast.Resolve(g, "a."+ext, "")
+		if err != nil || len(hits) != 1 || hits[0].ID != model.NodeID("ci/a."+ext) {
 			t.Errorf("Resolve(a.%s) = %v, %v; want the file", ext, hits, err)
 		}
 	}

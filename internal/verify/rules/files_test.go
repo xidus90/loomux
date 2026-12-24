@@ -15,7 +15,11 @@ import (
 	"github.com/xidus90/loomux/internal/code/extract/java"
 	"github.com/xidus90/loomux/internal/code/extract/php"
 	"github.com/xidus90/loomux/internal/code/extract/rust"
+	"github.com/xidus90/loomux/internal/code/extract/shell"
+	"github.com/xidus90/loomux/internal/code/extract/sql"
 	"github.com/xidus90/loomux/internal/code/extract/stylesheet"
+	"github.com/xidus90/loomux/internal/code/extract/svelte"
+	"github.com/xidus90/loomux/internal/code/extract/vue"
 	"github.com/xidus90/loomux/internal/gitenv"
 	"github.com/xidus90/loomux/internal/verify/linecov"
 )
@@ -318,6 +322,15 @@ func TestContentExtsCoverThePHPExtractor(t *testing.T) {
 	}
 }
 
+// The rules read what the SQL extractor takes.
+func TestContentExtsCoverTheSQLExtractor(t *testing.T) {
+	for _, e := range (sql.Language{}).Extensions() {
+		if !wantsContent("x" + e) {
+			t.Errorf("%s is not read", e)
+		}
+	}
+}
+
 // The rules read what the JavaScript and TypeScript extractors take.
 func TestContentExtsCoverTheEcmascriptExtractors(t *testing.T) {
 	for _, e := range append(ecmascript.JavaScript{}.Extensions(), ecmascript.TypeScript{}.Extensions()...) {
@@ -327,9 +340,18 @@ func TestContentExtsCoverTheEcmascriptExtractors(t *testing.T) {
 	}
 }
 
-// The rules read what the HTML and stylesheet extractors take.
+// The rules read what the HTML, stylesheet, Vue and Svelte extractors take.
 func TestContentExtsCoverTheWebExtractors(t *testing.T) {
-	for _, e := range slices.Concat(html.Language{}.Extensions(), stylesheet.CSS{}.Extensions(), stylesheet.SCSS{}.Extensions()) {
+	for _, e := range slices.Concat(html.Language{}.Extensions(), stylesheet.CSS{}.Extensions(), stylesheet.SCSS{}.Extensions(), vue.Language{}.Extensions(), svelte.Language{}.Extensions()) {
+		if !wantsContent("x" + e) {
+			t.Errorf("%s is not read", e)
+		}
+	}
+}
+
+// The rules read what the shell extractor takes.
+func TestContentExtsCoverTheShellExtractor(t *testing.T) {
+	for _, e := range (shell.Language{}).Extensions() {
 		if !wantsContent("x" + e) {
 			t.Errorf("%s is not read", e)
 		}

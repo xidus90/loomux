@@ -4734,3 +4734,44 @@ und `target/` betrat. Die Regeln stattdessen bei git zu erfragen kostet einen
 Prozess je Aufruf, hier etwa 70 ms, acht davon für `corpus.Load`; eine erste
 Fassung, die immer git fragte, brauchte für dasselbe `graph check` 454 ms, darum
 kommen die Regeln des Records zuerst.
+
+## 2026-12-23 15:57 — Vue, Svelte, Shell und SQL im Graph-Build
+
+**Was:** `loomux graph build -no-reuse` (kalt: jede Datei neu geparst),
+`loomux graph build` (warm: aus dem Extrakt-Cache) und `loomux graph check`,
+jeweils mit `-root <Baum>`, als Wanduhrzeit des ganzen Prozesses, unter Windows
+x86_64 mit 16 logischen Kernen. Je Baum und Binary vorab ein Build, der nicht
+zählt, dann je drei Läufe, Basis und Änderung im Wechsel, jede auf einem eigenen
+Klon. Der Datei-Cache des Systems war in jedem Lauf warm. Basis `0c90d4ad`
+(`master`); Änderung `b02a946d`, die auch `.vue`, `.svelte`, `.sh`, `.bash` und
+`.sql` liest. Die Maschine war mit anderer Arbeit beschäftigt: 57–96 % CPU-Last
+vor den Läufen, 97–100 % danach. Median, in Klammern die Spanne.
+
+| Baum | | `0c90d4ad` | Änderung |
+|---|---|---:|---:|
+| loomux auf `b02a946d` | Dateien / Knoten / Kanten | 1 445 / 17 240 / 61 412 | 1 453 / 17 255 / 61 437 |
+| | `graph build -no-reuse` | 3 635 ms (3 500–4 480) | 3 954 ms (3 622–4 031) |
+| | `graph build`, warm | 3 613 ms (3 273–3 979) | 3 475 ms (3 191–3 742) |
+| | `graph check` | 443 ms (412–506) | 416 ms (412–473) |
+| LemmyNet/lemmy auf `367901f` | Dateien / Knoten / Kanten | 543 / 3 507 / 15 153 | 1 281 / 5 985 / 22 917 |
+| | `graph build -no-reuse` | 1 874 ms (1 710–2 218) | 2 469 ms (2 457–2 606) |
+| | `graph build`, warm | 929 ms (911–1 007) | 1 098 ms (1 072–1 107) |
+| | `graph check` | 264 ms (213–291) | 373 ms (344–401) |
+
+Eine SQL-Datei von 980 kB allein in einem Baum, nur mit der Änderung, da die
+Basis `.sql` nicht liest:
+
+| Datei | `graph build -no-reuse` | `graph build`, warm | `graph check` |
+|---|---:|---:|---:|
+| Zeilen eines `COPY` | 147 ms (139–153) | 119 ms (106–124) | 32 ms (31–48) |
+| Zeilen eines `INSERT` | 217 ms (196–220) | 111 ms (107–122) | 61 ms (36–69) |
+| nur verschiedene Abfragen | 9 862 ms (9 560–10 817) | 138 ms (132–149) | 62 ms (59–75) |
+
+lemmy wurde in allen dreien langsamer: der Build um 32 % kalt und 18 % warm, die
+Prüfung um 41 %. Der Graph nimmt dort 738 Dateien mehr auf, 706 davon SQL und 32
+Shell. Auf loomux selbst, mit acht Dateien mehr, liegt der kalte Median 9 %
+höher, die Spannen überlappen aber bei dieser Last, die Läufe belegen also
+keinen Unterschied. Die Datei aus lauter verschiedenen Abfragen ist der langsame
+Fall: Die Grammatik liest die ersten 500 kB ihrer Abfragen und nicht mehr, und
+im Graphen kehrt die Wartezeit erst wieder, wenn sich die Datei ändert;
+`check rules` hat keinen Cache und parst die Datei in jedem Lauf.

@@ -1,6 +1,6 @@
 name: compat
 # Runs the compatibility list (internal/compat/compat.toml) for real: each
-# entry on Linux and Windows (C++ on Linux only, see internal/compat/matrix.go),
+# entry on Linux and Windows (C++ and Bash on Linux only, see internal/compat/matrix.go),
 # with its runtime, addons and tool versions.
 on:
   pull_request:
@@ -137,6 +137,15 @@ jobs:
       matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).typescript) }}
       linux: ${{ needs.pick.outputs.linux }}
       windows: ${{ needs.pick.outputs.windows }}
+  vue:
+    needs: [pick, plan]
+    if: toJSON(fromJSON(needs.plan.outputs.matrix).vue.include) != '[]'
+    uses: ./.github/workflows/compat-run.yml
+    with:
+      stack: vue
+      matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).vue) }}
+      linux: ${{ needs.pick.outputs.linux }}
+      windows: ${{ needs.pick.outputs.windows }}
   html:
     needs: [pick, plan]
     if: toJSON(fromJSON(needs.plan.outputs.matrix).html.include) != '[]'
@@ -155,10 +164,37 @@ jobs:
       matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).css) }}
       linux: ${{ needs.pick.outputs.linux }}
       windows: ${{ needs.pick.outputs.windows }}
+  svelte:
+    needs: [pick, plan]
+    if: toJSON(fromJSON(needs.plan.outputs.matrix).svelte.include) != '[]'
+    uses: ./.github/workflows/compat-run.yml
+    with:
+      stack: svelte
+      matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).svelte) }}
+      linux: ${{ needs.pick.outputs.linux }}
+      windows: ${{ needs.pick.outputs.windows }}
+  shell:
+    needs: [pick, plan]
+    if: toJSON(fromJSON(needs.plan.outputs.matrix).shell.include) != '[]'
+    uses: ./.github/workflows/compat-run.yml
+    with:
+      stack: shell
+      matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).shell) }}
+      linux: ${{ needs.pick.outputs.linux }}
+      windows: ${{ needs.pick.outputs.windows }}
+  sql:
+    needs: [pick, plan]
+    if: toJSON(fromJSON(needs.plan.outputs.matrix).sql.include) != '[]'
+    uses: ./.github/workflows/compat-run.yml
+    with:
+      stack: sql
+      matrix: ${{ toJSON(fromJSON(needs.plan.outputs.matrix).sql) }}
+      linux: ${{ needs.pick.outputs.linux }}
+      windows: ${{ needs.pick.outputs.windows }}
   # The required check: green when the plan passed and no stack failed or
   # was cancelled; a skipped stack had nothing to run.
   compat:
-    needs: [plan, go, python, gdscript, csharp, cpp, rust, java, php, typescript, html, css]
+    needs: [plan, go, python, gdscript, csharp, cpp, rust, java, php, typescript, html, css, vue, svelte, shell, sql]
     if: always()
     runs-on: ubuntu-24.04
     steps:

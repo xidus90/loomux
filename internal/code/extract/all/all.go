@@ -25,7 +25,11 @@ import (
 	"github.com/xidus90/loomux/internal/code/extract/php"
 	"github.com/xidus90/loomux/internal/code/extract/python"
 	"github.com/xidus90/loomux/internal/code/extract/rust"
+	"github.com/xidus90/loomux/internal/code/extract/shell"
+	"github.com/xidus90/loomux/internal/code/extract/sql"
 	"github.com/xidus90/loomux/internal/code/extract/stylesheet"
+	"github.com/xidus90/loomux/internal/code/extract/svelte"
+	"github.com/xidus90/loomux/internal/code/extract/vue"
 )
 
 // Languages is every extractor a build runs, Go first.
@@ -33,6 +37,10 @@ func Languages() []extract.Language {
 	return []extract.Language{
 		golang.Language{}, python.Language{}, gdscript.Language{}, csharp.Language{}, cpp.Language{}, java.Language{}, php.Language{}, rust.Language{},
 		ecmascript.JavaScript{}, ecmascript.TypeScript{}, stylesheet.CSS{}, stylesheet.SCSS{}, html.Language{},
+		vue.Language{},
+		svelte.Language{},
+		shell.Language{},
+		sql.Language{},
 	}
 }
 

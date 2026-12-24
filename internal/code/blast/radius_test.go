@@ -375,10 +375,16 @@ func TestIsTestPathPerLanguage(t *testing.T) {
 		"tests/Unit/Helper.php": true, "a/Tests/B.php": true, "test/a.php": true, "src/UserTest.php": true,
 		"Contest.php": false, "src/User.php": false, "src/Testing/A.php": false, "attests/a.php": false,
 		"a/UserTEST.php": false, "a/UserTest.PHP": false, "src/Tests.php": false,
+		// SQL: a directory test or tests.
+		"supabase/tests/a.sql": true, "test/sql/a.sql": true, "db/schema.sql": false, "a_test.sql": false,
 		// JavaScript and TypeScript: *.test.* and *.spec.*, or a directory
 		// __tests__, test or tests, case as written.
 		"a.test.ts": true, "src/a.spec.jsx": true, "__tests__/a.js": true, "src/__tests__/b.tsx": true,
 		"test/a.mjs": true, "tests/a.cts": true, "a/b.test.mts": true, "c.spec.cjs": true,
+		// A Vue component follows the same names.
+		"src/A.spec.vue": true, "tests/Harness.vue": true, "src/A.vue": false, "src/Latest.vue": false,
+		// A Svelte component does too.
+		"src/A.test.svelte": true, "tests/Harness.svelte": true, "src/A.svelte": false, "src/Latest.svelte": false,
 		"latest.js": false, "contest.ts": false, "src/test-utils.ts": false, "a.tests.ts": false, "Test/a.js": false,
 		"a.TEST.js": false, "attest/a.js": false,
 		"a.ts": false, "TEST_X.PY": false, "A_TEST.GO": false,
@@ -534,6 +540,17 @@ func TestIsTestPathRust(t *testing.T) {
 		"src/a/tests.rs": true, "src/test.rs": true,
 		"src/tests_util.rs": false, "src/lib.rs": false, "src/attests/a.rs": false, "src/tests.rs.bak": false,
 		"src/Tests.rs": false, "TESTS/a.rs": false,
+	} {
+		if got := blast.IsTestPath(path); got != want {
+			t.Errorf("IsTestPath(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+func TestIsTestPathShell(t *testing.T) {
+	for path, want := range map[string]bool{
+		"test/run.sh": true, "ci/tests/a.sh": true, "test/test_helper.bash": true, "ci/test_gate.sh": true, "ci/gate_test.sh": true, "gate_test.bash": true,
+		"ci/gate.sh": false, "ci/testing.sh": false, "ci/contest.sh": false, "contest/a.sh": false, "ci/latest.sh": false,
 	} {
 		if got := blast.IsTestPath(path); got != want {
 			t.Errorf("IsTestPath(%q) = %v, want %v", path, got, want)

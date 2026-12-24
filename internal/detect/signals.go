@@ -1,12 +1,15 @@
 package detect
 
+import "slices"
+
 // A signal is a file that means something, plus what it means.
 //
 // Data rather than a chain of ifs: the table is what a reader of the spec
 // compares against, and a new stack is a row instead of a branch.
 type signal struct {
-	// path is matched literally; glob is matched with path.Match. Exactly
-	// one of them is set.
+	// path is matched literally; glob is matched with path.Match, its last
+	// segment alone, what stands before it literally. Exactly one of them is
+	// set.
 	path   string
 	glob   string
 	stacks []string
@@ -130,13 +133,35 @@ var signals = []signal{
 	{glob: "*.html", stacks: []string{"html"}},
 	{glob: "*.htm", stacks: []string{"html"}},
 	{path: "vue.config.js", stacks: []string{"vue", "typescript"}},
-	{glob: "*.vue", stacks: []string{"vue"}},
+	// A component lies in src/, a directory of the package and no project of
+	// its own, so the package.json is the signal and not the .vue file.
+	{path: "package.json", contains: `"vue"`, below: []string{".vue"}, nested: true, stacks: []string{"vue"}},
+	{path: "package.json", contains: `"nuxt"`, below: []string{".vue"}, nested: true, stacks: []string{"vue"}},
+	{path: "package.json", contains: `"vue-tsc"`, stacks: []string{"vue-tsc"}},
+	{path: "tsconfig.app.json", besides: "tsconfig.json", stacks: []string{"tsconfig-app"}},
 	{path: "svelte.config.js", stacks: []string{"svelte", "typescript"}},
-	{glob: "*.svelte", stacks: []string{"svelte"}},
+	// By the project and not by a component's directory: src/App.svelte would
+	// make src an area beside its project's.
+	{path: "package.json", below: []string{".svelte"}, nested: true, stacks: []string{"svelte"}},
 	{path: "astro.config.mjs", stacks: []string{"astro", "typescript"}},
-	{path: ".shellcheckrc", stacks: []string{"shell", "shellcheck"}},
-	{glob: "*.sh", stacks: []string{"shell"}},
-	{path: ".sqlfluff", stacks: []string{"sql", "sqlfluff"}},
+	// A script in the root makes the root the only area: its lint takes in
+	// every script below. A suite in test/ or tests/ does as well, since it
+	// is run from the root by convention.
+	{path: ".shellcheckrc", stacks: []string{"shell", "shellcheck"}, owns: true},
+	{glob: "*.sh", stacks: []string{"shell"}, owns: true},
+	{glob: "*.bash", stacks: []string{"shell"}, owns: true},
+	{glob: "*.bats", stacks: []string{"shell"}, owns: true},
+	{glob: "test/*.bats", stacks: []string{"shell"}, owns: true},
+	{glob: "tests/*.bats", stacks: []string{"shell"}, owns: true},
+	// Every file sqlfluff reads its configuration from. It checks the whole
+	// tree below the root and lets a nested configuration refine it, so a
+	// directory linted on its own would be linted twice.
+	{path: ".sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{path: "pyproject.toml", contains: "[tool.sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{path: "setup.cfg", contains: "[sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{path: "tox.ini", contains: "[sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{path: "pep8.ini", contains: "[sqlfluff", stacks: []string{"sql", "sqlfluff"}, owns: true},
+	{glob: "*.sql", stacks: []string{"sql"}},
 }
 
 // An ambiguity is a finding that must not be decided here.
@@ -167,7 +192,7 @@ var ambiguities = []ambiguity{
 	{
 		path:            "package.json",
 		unless:          "tsconfig.json",
-		unlessBelow:     ecmaExts,
+		unlessBelow:     slices.Concat(ecmaExts, []string{".vue", ".svelte"}),
 		unlessWorkspace: true,
 		note:            "package.json without tsconfig.json: a JavaScript project, or tooling for another language?",
 	},

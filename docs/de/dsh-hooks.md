@@ -20,8 +20,9 @@ go run ./cmd/loomux init --yes --hosts=dsh
 ```
 
 `init` schreibt `.loomux/dsh/hooks.json`: einen Eintrag pro Ereignis mit dem
-Matcher `.*` und dem absoluten Pfad zum loomux-Binary, im
-`settings.json`-Dialekt von Claude. Ist die Datei einmal da, pflegt ein
+Pfad zum loomux-Binary, im `settings.json`-Dialekt von Claude. Die
+Werkzeug-Ereignisse tragen den Matcher `.*`, `FileChanged` die zwei Dateien,
+die es beobachtet. Ist die Datei einmal da, pflegt ein
 nacktes `loomux init` sie wie jeden anderen Host-Eintrag.
 
 **Das Plugin.** Installiere das Paket `dsh-loomux-hooks` in ein Profil,
@@ -64,8 +65,8 @@ Ausdrucksweise, verwirft das Plugin die ganze Datei.
 
 ## 3. Nähte und Entscheidungen
 
-Das Plugin registriert sechs Nähte. Jeder Hook-Befehl ist `loomux hook
-<event> --host dsh`; die Nutzlast kommt als JSON auf stdin wie in jedem
+Sechs Ereignisse entscheiden oder bringen Kontext; Abschnitt 4 nennt die, die
+nur beobachten. Jeder Hook-Befehl ist `loomux hook <event> --host dsh`; die Nutzlast kommt als JSON auf stdin wie in jedem
 anderen Host, und `transcript_path` darf leer sein.
 
 | Harness-Naht | Hook-Ereignis | Was die Entscheidung tut |
@@ -82,7 +83,50 @@ Naht gewinnt, und mehrere `additionalContext`-Antworten sammeln sich an.
 Nur ein `hookSpecificOutput` mit passendem `hookEventName` zählt — ein
 falscher Name macht das JSON zu einem Nichtstun, genau wie in Claude Code.
 
-## 4. Wenn etwas schiefgeht
+## 4. Beobachtende Ereignisse
+
+Diese Ereignisse melden, was schon geschehen ist oder gerade läuft. Keines
+kann blockieren; loomux selbst nutzt nur `FileChanged`, die übrigen stehen
+eigenen Befehlen eines Projekts in der Hook-Datei offen.
+
+| Hook-Ereignis | Quelle im Harness | Zustand | Hinweis |
+|---|---|---|---|
+| SessionEnd | `agent/disposed` | beobachtet | nicht für Subagenten; `reason` ist immer `other`. Das Beenden des Harness kann den Hook abschneiden |
+| PostToolUseFailure | `tools/post-execute` mit `isError` | beobachtet | läuft vor `PostToolUse`, das weiterhin läuft und weiterhin blockieren kann |
+| PreCompact | Sitzungseintrag `compaction/start` | beobachtet, lenkt | der Harness wartet nicht, eine Verdichtung lässt sich also nicht aufhalten; `trigger` ist `manual` oder `auto` |
+| PostCompact | Sitzungseintrag `compaction/end` | beobachtet | nur nach einer gelungenen Verdichtung; die Nutzlast enthält keine Zusammenfassung |
+| CwdChanged | Sitzungseintrag `working-directory/change` | beobachtet | `old_cwd` und `new_cwd`; es gilt weiter die Hook-Datei des ersten Sitzungsverzeichnisses |
+| TeammateIdle | `agent/status` `idle` | beobachtet | nur Subagenten; `teammate_name` ist die Agenten-Kennung |
+| InstructionsLoaded | Sitzungseintrag `user/message` von `agent-instructions` | beobachtet | einmal pro geladener Datei; `file_path` so, wie der Harness ihn zeigt |
+| FileChanged | `ctx.fs.watch` | beobachtet, lenkt | `file_path` und `event`: `add`, `change` oder `unlink` |
+| DirectoryAdded | `ctx.fs.watch` | beobachtet | ein neues Verzeichnis direkt in einem beobachteten |
+
+**Lenkung.** Die einfache Standardausgabe eines `PreCompact`- oder
+`FileChanged`-Hooks mit Exit 0 geht als Lenkungstext an den Agenten. Ein
+ruhender Agent beginnt dafür eine Runde: gib also nur aus, was eine wert ist,
+und lass keinen Hook die Datei schreiben, die er beobachtet.
+
+**Was beobachtet wird.** Der Matcher von `FileChanged` und `DirectoryAdded`
+ist eine Liste buchstäblicher Pfade, getrennt durch `|` und relativ zum
+Sitzungsverzeichnis. Ein Verzeichnis deckt seine direkten Einträge ab, nicht
+den Baum darunter. Ein Muster wie `.*` nennt keinen Pfad: das Plugin warnt
+und beobachtet es nicht. Auch Änderungen durch die Werkzeuge des Agenten
+werden gemeldet. Subagenten beobachten nichts.
+
+Der Eintrag von loomux selbst beobachtet `_identities.tsv` und
+`.loomux/no-verify` und hinterlässt eine Zeile auf stderr, die im Audit
+landet. `.loomux/state` wird nicht beobachtet: dorthin schreibt jeder
+Hook-Lauf.
+
+**Ohne Naht im Harness:** `PermissionRequest` (das entscheidet der Harness
+selbst), `Elicitation`, `ElicitationResult`, `WorktreeCreate`,
+`WorktreeRemove`, `Notification`, `MessageDisplay` und `PostToolBatch`.
+`StopFailure`, `PermissionDenied`, `ConfigChange`, `TaskCreated`,
+`TaskCompleted`, `PreModelSwitch` und `PostModelSwitch` haben nur eine
+teilweise Entsprechung und werden nicht bedient. Einträge für sie alle werden
+ignoriert.
+
+## 5. Wenn etwas schiefgeht
 
 - **Interne Fehler sperren nie.** Exit 1, ein Timeout, ein fehlendes Binary
   und nicht parsebare Ausgabe lassen den Aufruf durch, an jeder Naht; nur
@@ -104,7 +148,7 @@ falscher Name macht das JSON zu einem Nichtstun, genau wie in Claude Code.
 - **Eine Warnung bricht nie eine Sitzung.** Eine kaputte Hook-Datei, ein
   toter Audit-Kanal und ein bockiger Eintrag werden geloggt; die Sitzung läuft weiter.
 
-## 5. Audit
+## 6. Audit
 
 Jeder Hook-Lauf hängt zwei Datensätze des bekannten Sitzungsprotokoll-Formats
 an: `hook/invoked` (Runde, Naht, Dialekt `claude`, Handler-Kennung
@@ -113,9 +157,9 @@ Exitcode, stderr-Zusammenfassung von höchstens 500 Zeichen). Ist das
 Sitzungsprotokoll nicht erreichbar, schreibt sie der Plugin-Logger; das
 Audit ändert nie eine Entscheidung.
 
-## 6. Am echten Harness geprüft
+## 7. Am echten Harness geprüft
 
-Das Verhalten oben wurde gegen eine installierte DSH bewiesen, bevor es
+Das Verhalten der Abschnitte 1 bis 3 wurde gegen eine installierte DSH bewiesen, bevor es
 codiert wurde: Exit 2 lehnt bei `PreToolUse` ab und blockiert bei
 `PostToolUse` mit dem stderr-Text als sichtbarem Grund; die Steuerung eines
 `Stop`-Hooks kommt genau einmal pro Exit-2 zurück; der

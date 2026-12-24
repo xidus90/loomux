@@ -4,7 +4,7 @@ Native DeepSeek Harness hooks backed by loomux: the write barrier, the check
 chain and the Stop guidance of a project run in every harness session, as
 real hook processes — no bridge, no MCP round-trip.
 
-The plugin registers the six harness seams, resolves the hook entries per
+The plugin registers the harness seams, resolves the hook entries per
 session directory along the same chain loomux documents (`configPath`,
 `.loomux/dsh/hooks.json`, `.claude/settings.json`, `hooks/hooks.json`), runs
 each matching command exactly the way Claude Code runs hooks, and turns the
@@ -17,6 +17,13 @@ steer, inject.
   eight Stop steerings run per agent.
 - Every hook run appends the known `hook/invoked` and `hook/result` records
   to the session log; unreachable log, the plugin logger writes instead.
+- Beyond the six deciding and context events it runs `SessionEnd`,
+  `PostToolUseFailure`, `PreCompact`, `PostCompact`, `CwdChanged`,
+  `TeammateIdle`, `InstructionsLoaded`, `FileChanged` and `DirectoryAdded`
+  as observations: they block nothing.
+- `FileChanged` and `DirectoryAdded` watch the literal paths their matcher
+  names (`a.txt|docs`); a pattern such as `.*` is not watched and says so in
+  the log.
 - No hooks file for a session's directory: the seams stay silent, and that
   session runs unhooked.
 

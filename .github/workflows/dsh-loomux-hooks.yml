@@ -40,6 +40,6 @@ jobs:
           version="$(node -p "require('./dsh-loomux-hooks/package.json').version")"
           test "${GITHUB_REF_NAME}" = "dsh-loomux-hooks-v${version}"
       - name: publish
-        run: npm publish --provenance --access public dsh-loomux-hooks
+        run: npm publish --provenance --access public ./dsh-loomux-hooks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

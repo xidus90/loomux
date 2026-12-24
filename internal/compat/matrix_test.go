@@ -58,15 +58,20 @@ func TestMatrixSelects(t *testing.T) {
 	}
 }
 
-// CI sets C++ up on Linux alone, so its entries and probes get no Windows job.
-func TestACppEntryRunsOnLinuxOnly(t *testing.T) {
-	e := Entry{Stack: "cpp", Runtime: "cpp", Version: "23", Fixture: "cpp-cmake-gtest", Kinds: []string{"test"}}
-	want := []string{e.Key() + "@linux"}
-	if got := keysOf(Matrix([]Entry{e}, Selection{Full: true})); !reflect.DeepEqual(got, want) {
-		t.Errorf("matrix %v, want %v", got, want)
-	}
-	if got := keysOf(ProbeMatrix([]Entry{e})); !reflect.DeepEqual(got, want) {
-		t.Errorf("probes %v, want %v", got, want)
+// CI sets C++ and Bash up on Linux alone, so their entries and probes get no
+// Windows job.
+func TestACppOrBashEntryRunsOnLinuxOnly(t *testing.T) {
+	for _, e := range []Entry{
+		{Stack: "cpp", Runtime: "cpp", Version: "23", Fixture: "cpp-cmake-gtest", Kinds: []string{"test"}},
+		{Stack: "shell", Runtime: "bash", Version: "5.3", Fixture: "shell-bats", Kinds: []string{"test"}},
+	} {
+		want := []string{e.Key() + "@linux"}
+		if got := keysOf(Matrix([]Entry{e}, Selection{Full: true})); !reflect.DeepEqual(got, want) {
+			t.Errorf("matrix %v, want %v", got, want)
+		}
+		if got := keysOf(ProbeMatrix([]Entry{e})); !reflect.DeepEqual(got, want) {
+			t.Errorf("probes %v, want %v", got, want)
+		}
 	}
 }
 
