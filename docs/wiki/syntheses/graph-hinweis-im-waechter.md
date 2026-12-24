@@ -14,8 +14,8 @@ sources:
   - id: code-graph
     resource: brain://project/loomux/docs/wiki/topics/code-graph.md
     doc_id: 01M39NDHWJPTMR7NKS5RZ78AWK
-    content_hash: "sha256:b3b326eca6db7f92f0bc8e897123e5e33c5a10d929b056dd2b922ae5a678f998"
-    revision: 46
+    content_hash: "sha256:65a30a992eb5e0d57f27931aabc6dbaa9542f5e13b6f8f6dd4fcbb6bf0f15c8c"
+    revision: 47
 ---
 
 ## Frage

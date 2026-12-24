@@ -2,6 +2,7 @@ package godotsuite
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -66,7 +67,7 @@ func Rescan(o RescanOptions) (notes []string, err error) {
 
 	r := start(child.Spec{Dir: o.Root, Argv: []string{o.Godot, "--path", o.Root, "--headless", "--import"}})
 	if r.Err != nil || r.Code != 0 {
-		return nil, errors.New("the engine failed: " + outputOf(r))
+		return nil, engineFailed(r)
 	}
 	if _, statErr := os.Stat(filepath.Join(o.Root, filepath.FromSlash(classCache))); statErr != nil {
 		return nil, errors.New("the engine ran but wrote no " + classCache)
@@ -76,6 +77,15 @@ func Rescan(o RescanOptions) (notes []string, err error) {
 		return nil, err
 	}
 	return changedBeside(statusBefore, statusAfter), nil
+}
+
+// engineFailed says how the engine ended as well: one that dies while it quits
+// leaves the output of a good import.
+func engineFailed(r child.Result) error {
+	if r.Err != nil {
+		return fmt.Errorf("the engine failed: %w", r.Err)
+	}
+	return fmt.Errorf("the engine failed (%s): %s", r.Ended, outputOf(r))
 }
 
 // changedBeside names the paths of after that before did not have, and says

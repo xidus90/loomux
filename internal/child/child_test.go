@@ -38,7 +38,7 @@ func helper(mode string, extra ...string) Spec {
 
 func TestRunSeparatesStreamsAndNormalisesNewlines(t *testing.T) {
 	r := Run(helper("echo"))
-	if r.Code != 3 || r.Stdout != "out\nline\n" || r.Stderr != "err\n" || r.TimedOut || r.Err != nil {
+	if r.Code != 3 || r.Ended != "exit status 3" || r.Stdout != "out\nline\n" || r.Stderr != "err\n" || r.TimedOut || r.Err != nil {
 		t.Fatalf("%+v", r)
 	}
 }

@@ -13,8 +13,8 @@ sources:
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:4cef76b39a6dfc68f4930eb928cd8f63c0a5e22bb458db378937a3b579e3f51f"
-    revision: 59
+    content_hash: "sha256:5e147d28d97e19b33ff12a034e369cce8736c9d7d999f62796f9861aeb0f8334"
+    revision: 60
 ---
 
 loomux baut in **Stufen**, und **jede Stufe endet grün und wird einzeln
