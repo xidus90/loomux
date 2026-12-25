@@ -17,7 +17,7 @@ import (
 // hook's index.
 func Git(dir string, args ...string) ([]byte, error) { return runGit(dir, args...) }
 
-var gitOutput = runGit // seam: tests replace it to reach git's failure arms
+var gitOutput = runGitIn // seam: tests replace it to reach git's failure arms
 
 // runGit runs git in dir with paths left unquoted and without the
 // repository pointers a surrounding git hook exports, which would outrank
@@ -25,9 +25,14 @@ var gitOutput = runGit // seam: tests replace it to reach git's failure arms
 // own complaint in the error: an exit status alone does not say what was
 // wrong.
 func runGit(dir string, args ...string) ([]byte, error) {
+	return runGitIn(nil, dir, args...)
+}
+
+// runGitIn is runGit under env, one of gitenv's environments; nil is Environ.
+func runGitIn(env []string, dir string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", append([]string{"-c", "core.quotePath=false"}, args...)...)
 	cmd.Dir = dir
-	env := gitenv.Environ()
+	env = append(gitenv.Environ(), env...)
 	if index, ok := indexFileFor(dir); ok {
 		env = append(env, "GIT_INDEX_FILE="+index)
 	}

@@ -156,11 +156,28 @@ func TestChangedFilesRefusesAnIgnoredRoot(t *testing.T) {
 }
 
 // Measured on 2026-09-11: with a damaged index, rev-parse --show-prefix still
-// answers and status fails with exit 128.
-func TestChangedFilesReportsAStatusThatFails(t *testing.T) {
+// answers and every reading of the index fails with exit 128.
+func TestChangedFilesReportsADamagedIndex(t *testing.T) {
 	root := repo(t)
 	commit(t, root, "first")
 	writeFile(t, filepath.Join(root, ".git", "index"), "garbage")
+	_, err := ChangedFiles(root)
+	if err == nil || !strings.Contains(err.Error(), "index file") {
+		t.Fatalf("want git's own complaint, got %v", err)
+	}
+}
+
+func TestChangedFilesReportsAStatusThatFails(t *testing.T) {
+	root := repo(t)
+	commit(t, root, "first")
+	sub := filepath.Join(root, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, sub, "init", "-q")
+	mustGit(t, sub, "commit", "-q", "--allow-empty", "-m", "s")
+	mustGit(t, root, "add", "sub")
+	writeFile(t, filepath.Join(sub, ".git", "config"), "[broken")
 	_, err := ChangedFiles(root)
 	if err == nil || !strings.Contains(err.Error(), "git status") {
 		t.Fatalf("want the failed status named, got %v", err)

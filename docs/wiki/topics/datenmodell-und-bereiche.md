@@ -14,8 +14,8 @@ sources:
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:59cec9a8273f55f56edd47236a754be08e40ab99fb46e007365df25cc577831b"
-    revision: 61
+    content_hash: "sha256:a9ac90410d1f183450cd8b8e203ed7a19989db47f0fbbb44542fa4054ebf0341"
+    revision: 62
 ---
 
 ## Die tragende Aufteilung

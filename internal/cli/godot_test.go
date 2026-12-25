@@ -90,17 +90,22 @@ func TestGodotStatusAsksGitFromTheCheckout(t *testing.T) {
 	old := checkStart
 	t.Cleanup(func() { checkStart = old })
 	checkStart = func(s child.Spec) child.Result { spec = s; return child.Result{Stdout: " M a\n"} }
-	out, err := godotStatus("/co")("/co/godot")
+	checkout := t.TempDir()
+	if _, err := godotStatus(checkout)(checkout); err == nil || !strings.Contains(err.Error(), "not a git repository") {
+		t.Fatalf("err %v", err)
+	}
+	gitIn(t, checkout, "init", "-q")
+	out, err := godotStatus(checkout)("/co/godot")
 	want := []string{"git", "status", "--porcelain", "--", "/co/godot"}
-	if err != nil || out != " M a\n" || spec.Dir != "/co" || !slices.Equal(spec.Argv, want) {
+	if err != nil || out != " M a\n" || spec.Dir != checkout || !slices.Contains(spec.Env, "GIT_OPTIONAL_LOCKS=0") || !slices.Equal(spec.Argv, want) {
 		t.Fatalf("out %q err %v spec %+v", out, err, spec)
 	}
 	checkStart = func(child.Spec) child.Result { return child.Result{Err: errors.New("no git")} }
-	if _, err := godotStatus("/co")("/co"); err == nil || err.Error() != "no git" {
+	if _, err := godotStatus(checkout)("/co"); err == nil || err.Error() != "no git" {
 		t.Fatalf("err %v", err)
 	}
 	checkStart = func(child.Spec) child.Result { return child.Result{Code: 128, Stderr: "not a repo"} }
-	if _, err := godotStatus("/co")("/co"); err == nil || !strings.Contains(err.Error(), "not a repo") {
+	if _, err := godotStatus(checkout)("/co"); err == nil || !strings.Contains(err.Error(), "not a repo") {
 		t.Fatalf("err %v", err)
 	}
 }

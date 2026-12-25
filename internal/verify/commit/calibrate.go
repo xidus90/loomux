@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/xidus90/loomux/internal/child"
+	"github.com/xidus90/loomux/internal/gitenv"
 )
 
 // DefaultThresholds are the threshold levels measured by calibrate.
@@ -24,6 +25,7 @@ func defaultGitRunner(dir string, timeout time.Duration, argv ...string) (child.
 	res := child.Run(child.Spec{
 		Dir:     dir,
 		Argv:    argv,
+		Env:     gitenv.Environ(),
 		Timeout: timeout,
 	})
 	// A start failure carries its cause only in Err; without it a missing git

@@ -899,6 +899,14 @@ func TestCheckBlastAuditFailsWhenTheRootCannotBeFound(t *testing.T) {
 	}
 }
 
+func TestCheckBlastAuditNamesTheFilterThatStayedOff(t *testing.T) {
+	root := committedRun(t, false)
+	gitIn(t, root, "config", "filter.crypt.clean", "cat")
+	if _, _, errOut := blastAudit("--root", root); !strings.Contains(errOut, `loomux check blast-audit: `) || !strings.Contains(errOut, `["crypt"]`) {
+		t.Fatalf("err %q", errOut)
+	}
+}
+
 // committedRun is builtRepo committed, with Run's body changed in the working
 // tree and nothing staged: what a turn end sees.
 func committedRun(t *testing.T, withTest bool) string {

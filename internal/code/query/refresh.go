@@ -77,7 +77,7 @@ func GraphPrereq(root string) (bool, string) {
 	for _, m := range gitwork.InProgress {
 		args = append(args, "--git-path", m.Path)
 	}
-	out, err := gitOutput(root, append(args, "HEAD")...)
+	out, err := gitOutput(nil, root, append(args, "HEAD")...)
 	if err != nil {
 		return false, "no HEAD to compare with: " + err.Error()
 	}
@@ -101,7 +101,7 @@ func GraphReady(root string) (bool, string) {
 	if ok, note := GraphPrereq(root); !ok {
 		return false, note
 	}
-	_, err := gitOutput(root, "diff", "--cached", "--quiet")
+	_, err := gitOutput(nil, root, "diff", "--cached", "--quiet", "--no-ext-diff", "--no-textconv")
 	var exit *exec.ExitError
 	switch {
 	case err == nil:

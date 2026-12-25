@@ -370,6 +370,37 @@ func TestContentTreeSeesChangesAndNewFilesButNotState(t *testing.T) {
 	}
 }
 
+// The tree is written, so what git-crypt would encrypt goes in encrypted; the
+// repository's hooks have no part in a copy of the index.
+func TestContentTreeKeepsTheFilterAndRunsNoHook(t *testing.T) {
+	root := repoWithCommit(t)
+	marks := filepath.ToSlash(filepath.Join(t.TempDir(), "marks"))
+	mustGit(t, root, "config", "filter.f.clean", "tr a-z A-Z")
+	writeFile(t, filepath.Join(root, ".gitattributes"), "a.txt filter=f\n")
+	writeFile(t, filepath.Join(root, "a.txt"), "secret")
+	hooks := filepath.Join(root, ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hooks, "post-index-change"), []byte("#!/bin/sh\necho x >> '"+marks+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tree, err := ContentTree(root, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustGit(t, root, "cat-file", "blob", tree+":a.txt"); got != "SECRET" {
+		t.Errorf("stored %q, want the filtered text", got)
+	}
+	if _, err := os.Stat(marks); err == nil {
+		t.Error("the repository's hook ran")
+	}
+	mustGit(t, root, "add", "a.txt")
+	if _, err := os.Stat(marks); err != nil {
+		t.Error("the hook does not run at all:", err)
+	}
+}
+
 func TestContentTreeOfAnUnbornRepository(t *testing.T) {
 	root := t.TempDir()
 	mustGit(t, root, "init", "-q")

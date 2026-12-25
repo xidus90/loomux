@@ -157,10 +157,12 @@ func checkBlastAudit(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "loomux check blast-audit: %v\n", err)
 		return 1
 	}
-	// Audit never refreshes the graph, so it has no refresh notes to pass on.
-	ans, _, err := query.Audit(project, query.AuditOptions{
+	ans, notes, err := query.Audit(project, query.AuditOptions{
 		Base: *base, Cached: *cached, Threshold: *threshold, SkipTestCallers: *skipTests,
 	})
+	for _, n := range notes {
+		fmt.Fprintf(stderr, "loomux check blast-audit: %s\n", n)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "loomux check blast-audit: %v\n", err)
 		return 1

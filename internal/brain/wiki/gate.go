@@ -50,8 +50,8 @@ func neighbour(projectRoot string) string {
 // false for a directory with no `.git` entry where git cannot answer: there is
 // nothing to compare, which is not an answer of "nothing changed". A directory
 // with a `.git` entry whose `git status` fails is an error carrying git's own
-// message.
-func getGitChangedFiles(dir string) (changed []string, underGit bool, err error) {
+// message. note is ForCompare's.
+func getGitChangedFiles(dir string) (changed []string, note string, underGit bool, err error) {
 	// Every untracked file by name, not the directory git would fold them
 	// into: a wiki directory git has never seen comes back as its parent
 	// ("?? docs/"), and that parent lies outside the wiki the split below
@@ -62,17 +62,21 @@ func getGitChangedFiles(dir string) (changed []string, underGit bool, err error)
 	// inside a git hook that exports them. Inherited, they make the project
 	// and its wiki answer about one and the same third repository: both look
 	// changed, the drift check never fires, and the gate fails open.
-	cmd.Env = gitenv.Environ()
-	out, err := cmd.Output()
+	env, note, err := gitenv.ForCompare(dir)
+	cmd.Env = env
+	var out []byte
+	if err == nil {
+		out, err = cmd.Output()
+	}
 	if err != nil {
 		if !isOwnRepository(dir) {
-			return nil, false, nil
+			return nil, "", false, nil
 		}
 		message := err.Error()
 		if exit, ok := err.(*exec.ExitError); ok && len(bytes.TrimSpace(exit.Stderr)) > 0 {
 			message = string(bytes.TrimSpace(exit.Stderr))
 		}
-		return nil, true, fmt.Errorf("git status failed in %s: %s", dir, message)
+		return nil, "", true, fmt.Errorf("git status failed in %s: %s", dir, message)
 	}
 
 	// The three fixed characters come off first, and only what is left is
@@ -86,7 +90,7 @@ func getGitChangedFiles(dir string) (changed []string, underGit bool, err error)
 			changed = append(changed, strings.TrimSpace(l[3:]))
 		}
 	}
-	return changed, true, nil
+	return changed, note, true, nil
 }
 
 func CheckWikiGate(projectRoot string) []GateViolation {
@@ -98,18 +102,19 @@ func CheckWikiGate(projectRoot string) []GateViolation {
 	}
 
 	// 1. and 2. Code modifications and wiki modifications
-	codeChanges, wikiChanges, err := changesOf(projectRoot, wikiPath)
+	codeChanges, wikiChanges, note, err := changesOf(projectRoot, wikiPath)
 	if err != nil {
 		violations = append(violations, GateViolation{Name: "wiki-git", Message: err.Error()})
 	}
 
 	// If code changed but the wiki was untouched
 	if len(codeChanges) > 0 && len(wikiChanges) == 0 {
-		violations = append(violations, GateViolation{
-			Name: "wiki-drift",
-			Message: fmt.Sprintf("Code in %q was modified (%d changed files), but associated wiki at %q was not updated.",
-				filepath.Base(projectRoot), len(codeChanges), wikiPath),
-		})
+		message := fmt.Sprintf("Code in %q was modified (%d changed files), but associated wiki at %q was not updated.",
+			filepath.Base(projectRoot), len(codeChanges), wikiPath)
+		if note != "" {
+			message += " Note: " + note + "."
+		}
+		violations = append(violations, GateViolation{Name: "wiki-drift", Message: message})
 	}
 
 	// 3. Structural Linting
@@ -141,23 +146,24 @@ func CheckWikiGate(projectRoot string) []GateViolation {
 // where there is a repository is an error.
 //
 // projectRoot is the top of its working tree; every caller passes a project
-// root, and porcelain paths are relative to that top.
-func changesOf(projectRoot, wikiPath string) (code, wikiChanges []string, err error) {
-	changes, _, err := getGitChangedFiles(projectRoot)
+// root, and porcelain paths are relative to that top. note is ForCompare's
+// about the project.
+func changesOf(projectRoot, wikiPath string) (code, wikiChanges []string, note string, err error) {
+	changes, note, _, err := getGitChangedFiles(projectRoot)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	relative, err := filepath.Rel(projectRoot, wikiPath)
 	outside := err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator))
 	if outside || isOwnRepository(wikiPath) {
-		wikiChanges, wikiUnderGit, err := getGitChangedFiles(wikiPath)
+		wikiChanges, _, wikiUnderGit, err := getGitChangedFiles(wikiPath)
 		if err != nil || !wikiUnderGit {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
-		return changes, wikiChanges, nil
+		return changes, wikiChanges, note, nil
 	}
 	code, wikiChanges = splitAtWiki(changes, filepath.ToSlash(relative))
-	return code, wikiChanges, nil
+	return code, wikiChanges, note, nil
 }
 
 // isOwnRepository reads the administrative entry, not its kind: a nested
