@@ -21,7 +21,7 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 	cmd.Dir = dir
 	// The same environment the build ran in: a reader that took the user's
 	// configuration along would answer for their machine, not for the world.
-	cmd.Env = append(gitenv.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	cmd.Env = append(gitenv.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_ALLOW_PROTOCOL=file")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("git %v: %v", args, err)
@@ -221,7 +221,8 @@ func TestGitEnvLeavesGitWithoutAConfigurationFile(t *testing.T) {
 	}
 	cmd := exec.Command("git", "config", "--list", "--show-origin")
 	cmd.Dir = world
-	cmd.Env = append(gitenv.Environ(), env...)
+	// Clean and not Environ, whose own settings the listing would show.
+	cmd.Env = append(gitenv.Clean(os.Environ()), env...)
 	out, err := cmd.CombinedOutput()
 	// Exit 0 with nothing listed, or exit 1 where a git build treats an empty
 	// list as a missing key; either way no file answered.

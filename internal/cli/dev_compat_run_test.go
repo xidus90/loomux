@@ -127,22 +127,6 @@ func TestDevCompatRunRescansWithTheEngineItFinds(t *testing.T) {
 	if err := got.Rescan(root); err == nil || err.Error() != "the engine failed" {
 		t.Fatalf("err %v", err)
 	}
-	// An engine that fails once gets a second import, as fresh as the first.
-	cache := filepath.Join(root, ".godot", "left.cfg")
-	calls := 0
-	godotRescan = func(godotsuite.RescanOptions) ([]string, error) {
-		if calls++; calls == 1 {
-			writeFile(t, cache, "half")
-			return nil, errors.New("the engine failed (signal: aborted)")
-		}
-		if _, err := os.Stat(cache); err == nil {
-			t.Error("the second import found the cache of the first")
-		}
-		return nil, nil
-	}
-	if err := got.Rescan(root); err != nil || calls != 2 {
-		t.Fatalf("err %v after %d calls", err, calls)
-	}
 	checkGodotFor = func(string, string, func(child.Spec) child.Result, func() time.Duration) func(string) (string, verify.State, string) {
 		return func(string) (string, verify.State, string) { return "", verify.StateUnready, "Godot 4.1 found" }
 	}

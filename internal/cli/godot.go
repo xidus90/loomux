@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/xidus90/loomux/internal/child"
+	"github.com/xidus90/loomux/internal/gitenv"
 	"github.com/xidus90/loomux/internal/verify/godotsuite"
 )
 
@@ -23,7 +24,11 @@ func godotCommand(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 // godotStatus is `git status --porcelain -- <root>`, run from the checkout.
 func godotStatus(checkout string) func(string) (string, error) {
 	return func(root string) (string, error) {
-		r := checkStart(child.Spec{Dir: checkout, Argv: []string{"git", "status", "--porcelain", "--", root}})
+		env, _, err := gitenv.ForCompare(checkout)
+		if err != nil {
+			return "", err
+		}
+		r := checkStart(child.Spec{Dir: checkout, Env: env, Argv: []string{"git", "status", "--porcelain", "--", root}})
 		if r.Err != nil {
 			return "", r.Err
 		}

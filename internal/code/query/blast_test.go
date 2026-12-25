@@ -248,7 +248,7 @@ func fakeGit(t *testing.T, answers ...func() ([]byte, error)) {
 	t.Helper()
 	calls := 0
 	old := gitOutput
-	gitOutput = func(string, ...string) ([]byte, error) {
+	gitOutput = func([]string, string, ...string) ([]byte, error) {
 		f := answers[calls]
 		calls++
 		return f()
@@ -276,6 +276,7 @@ func TestBlastReportsGitsFailures(t *testing.T) {
 	for name, answers := range cases {
 		t.Run(name, func(t *testing.T) {
 			root := built(t)
+			git(t, root, "init", "-q")
 			fakeGit(t, answers...)
 			_, _, err := Blast(root, BlastOptions{NoRefresh: true})
 			if err == nil || errors.Is(err, ErrNoHistory) {
@@ -392,7 +393,7 @@ func TestBlastReport(t *testing.T) {
 func TestBlastRefusesABaseThatReadsAsAnOption(t *testing.T) {
 	root := built(t)
 	old := gitOutput
-	gitOutput = func(string, ...string) ([]byte, error) {
+	gitOutput = func([]string, string, ...string) ([]byte, error) {
 		t.Fatal("git ran with a base that reads as an option")
 		return nil, nil
 	}
@@ -414,9 +415,10 @@ func TestBlastEndsTheOptionsBeforeTheRevision(t *testing.T) {
 	}
 	for _, c := range cases {
 		root := built(t)
+		git(t, root, "init", "-q")
 		var calls [][]string
 		old := gitOutput
-		gitOutput = func(_ string, args ...string) ([]byte, error) {
+		gitOutput = func(_ []string, _ string, args ...string) ([]byte, error) {
 			calls = append(calls, args)
 			if len(calls) == 1 {
 				return []byte("M\x00lib/lib.go\x00"), nil
@@ -442,8 +444,9 @@ func TestBlastEndsTheOptionsBeforeTheRevision(t *testing.T) {
 // diff.interHunkContext from their configuration would fuse hunks.
 func TestBlastPinsThePatchFormat(t *testing.T) {
 	root := built(t)
+	git(t, root, "init", "-q")
 	var calls [][]string
-	fake := func(_ string, args ...string) ([]byte, error) {
+	fake := func(_ []string, _ string, args ...string) ([]byte, error) {
 		calls = append(calls, args)
 		if len(calls) == 1 {
 			return []byte("M\x00lib/lib.go\x00"), nil
@@ -459,7 +462,7 @@ func TestBlastPinsThePatchFormat(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("git calls %q, want two", calls)
 	}
-	for _, flag := range []string{"--unified=0", "--no-textconv", "--inter-hunk-context=0"} {
+	for _, flag := range []string{"--unified=0", "--no-textconv", "--inter-hunk-context=0", "--submodule=short"} {
 		if !slices.Contains(calls[1], flag) {
 			t.Errorf("patch call %q lacks %s", calls[1], flag)
 		}
@@ -485,7 +488,7 @@ func TestBlastKeepsHunksApartUnderInterHunkContext(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	files, err := changedFiles(root, nil, "HEAD")
+	files, _, err := changedFiles(root, nil, "HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -528,5 +531,44 @@ func TestBlastCountsARefusedTestThatChangedAsChanged(t *testing.T) {
 	}
 	if strings.Contains(BlastReport(a), "calc_test.go") {
 		t.Errorf("report names the refused test:\n%s", BlastReport(a))
+	}
+}
+
+// A file under a filter that stays off can read as changed without being
+// changed, so the answer says that the filter was off.
+func TestBlastNamesTheRepositorysFilters(t *testing.T) {
+	root := gitRepo(t)
+	editAdd(t, root)
+	git(t, root, "config", "filter.crypt.clean", "cat")
+	for want, opts := range map[bool]BlastOptions{true: {NoRefresh: true}, false: {NoRefresh: true, Cached: true}} {
+		_, notes, err := Blast(root, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(strings.Join(notes, "\n"), `["crypt"]`); got != want {
+			t.Errorf("%+v: notes %q", opts, notes)
+		}
+	}
+}
+
+func TestBlastNamesTheCommandThatFetchesForAPartialClone(t *testing.T) {
+	root := gitRepo(t)
+	out, err := runGit(root, "rev-parse", "HEAD:calc/calc.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	editAdd(t, root)
+	git(t, root, "commit", "-qam", "swap")
+	for _, kv := range [][2]string{{"core.repositoryformatversion", "1"}, {"extensions.partialClone", "origin"},
+		{"remote.origin.url", "."}, {"remote.origin.promisor", "true"}} {
+		git(t, root, "config", kv[0], kv[1])
+	}
+	blob := strings.TrimSpace(string(out))
+	if err := os.Remove(filepath.Join(root, ".git", "objects", blob[:2], blob[2:])); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = Blast(root, BlastOptions{NoRefresh: true})
+	if err == nil || !strings.HasSuffix(err.Error(), "run once: git diff HEAD~1...HEAD") {
+		t.Fatalf("err = %v", err)
 	}
 }

@@ -65,7 +65,7 @@ func Rescan(o RescanOptions) (notes []string, err error) {
 		notes = append([]string{"restored project.godot, which the engine rewrote"}, notes...)
 	}()
 
-	r := start(child.Spec{Dir: o.Root, Argv: []string{o.Godot, "--path", o.Root, "--headless", "--import"}})
+	r := start(child.Spec{Dir: o.Root, Argv: append([]string{o.Godot}, importArgs(o.Root)...)})
 	if r.Err != nil || r.Code != 0 {
 		return nil, engineFailed(r)
 	}
@@ -77,6 +77,17 @@ func Rescan(o RescanOptions) (notes []string, err error) {
 		return nil, err
 	}
 	return changedBeside(statusBefore, statusAfter), nil
+}
+
+// importArgs is the import of a Godot 4 project. On its own --import quits right
+// after the first scan, and an editor up to 4.8 that is still collecting the
+// documentation of a GDExtension's classes then crashes
+// (godotengine/godot#111645). --quit-after comes last, as --import sets it to 1,
+// and cuts no import short: the engine still waits for the first scan.
+// shortcut: 500 frames, about three seconds, are a margin and not a wait (200
+// were too few on an overloaded core); drop them once 4.8 is unsupported.
+func importArgs(root string) []string {
+	return []string{"--path", root, "--headless", "--import", "--quit-after", "500"}
 }
 
 // engineFailed says how the engine ended as well: one that dies while it quits

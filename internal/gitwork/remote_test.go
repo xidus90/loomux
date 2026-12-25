@@ -13,7 +13,7 @@ func TestLsRemoteReadsTheRemote(t *testing.T) {
 	bare := t.TempDir()
 	mustGit(t, bare, "init", "-q", "--bare")
 	mustGit(t, root, "remote", "add", "origin", bare)
-	mustGit(t, root, "push", "-q", "origin", "HEAD:refs/heads/master")
+	mustGitWith(t, root, []string{"GIT_ALLOW_PROTOCOL=file"}, "push", "-q", "origin", "HEAD:refs/heads/master")
 	refs, err := LsRemote(root, "origin")
 	head := mustGit(t, root, "rev-parse", "HEAD")
 	if err != nil || refs["refs/heads/master"] != head {

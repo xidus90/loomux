@@ -8,13 +8,13 @@ sources:
   - id: benchmarks
     resource: brain://project/loomux/docs/de/benchmarks.md
     doc_id: 01M47W91R5MPENKN7N34H6QTNT
-    content_hash: "sha256:11dda5794a3ef7aa7d469d4eec6b3e6c6b2375dbfdc34612adf9c4c07f2a787e"
-    revision: 25
+    content_hash: "sha256:f5fbcda636392a8d140f5a7a7e9ff8bad106fd5cc560c977b8dfc6b8258b9e33"
+    revision: 26
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:5e147d28d97e19b33ff12a034e369cce8736c9d7d999f62796f9861aeb0f8334"
-    revision: 60
+    content_hash: "sha256:a9ac90410d1f183450cd8b8e203ed7a19989db47f0fbbb44542fa4054ebf0341"
+    revision: 62
 ---
 
 loomux baut in **Stufen**, und **jede Stufe endet grün und wird einzeln

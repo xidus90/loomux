@@ -26,7 +26,7 @@ tools = { gdtoolkit = "3.*" }
 [[entry]]
 stack = "gdscript"
 runtime = "godot"
-version = "4.5"
+version = "4.6"
 fixture = "godot4-plain"
 kinds = ["lint", "graph"]
 tools = { gdtoolkit = "4.*" }
@@ -42,7 +42,15 @@ tools = { gdtoolkit = "4.*" }
 [[entry]]
 stack = "gdscript"
 runtime = "godot"
-version = "4.5"
+version = "4.8"
+fixture = "godot4-plain"
+kinds = ["lint", "graph"]
+tools = { gdtoolkit = "4.*" }
+
+[[entry]]
+stack = "gdscript"
+runtime = "godot"
+version = "4.6"
 fixture = "godot4-gdunit4"
 kinds = ["lint", "test", "coverage", "graph"]
 addons = [{ name = "gdUnit4", version = "6.2.2" }, { name = "NanoCoverage", version = "0.1.1" }]
@@ -60,7 +68,25 @@ tools = { gdtoolkit = "4.*" }
 [[entry]]
 stack = "gdscript"
 runtime = "godot"
+version = "4.8"
+fixture = "godot4-gdunit4"
+kinds = ["lint", "test", "coverage", "graph"]
+addons = [{ name = "gdUnit4", version = "6.2.2" }, { name = "NanoCoverage", version = "0.1.1" }]
+tools = { gdtoolkit = "4.*" }
+
+[[entry]]
+stack = "gdscript"
+runtime = "godot"
 version = "4.7"
+fixture = "godot4-gut"
+kinds = ["lint", "test", "graph"]
+addons = [{ name = "GUT", version = "9.7.1" }]
+tools = { gdtoolkit = "4.*" }
+
+[[entry]]
+stack = "gdscript"
+runtime = "godot"
+version = "4.8"
 fixture = "godot4-gut"
 kinds = ["lint", "test", "graph"]
 addons = [{ name = "GUT", version = "9.7.1" }]
@@ -77,6 +103,15 @@ tools = { gdtoolkit = "4.*" }
 stack = "gdscript"
 runtime = "godot"
 version = "4.7"
+fixture = "godot4-rust"
+kinds = ["test"]
+addons = [{ name = "gdUnit4", version = "6.2.2" }]
+crates = { godot = "0.5.5" }
+
+[[entry]]
+stack = "gdscript"
+runtime = "godot"
+version = "4.8"
 fixture = "godot4-rust"
 kinds = ["test"]
 addons = [{ name = "gdUnit4", version = "6.2.2" }]

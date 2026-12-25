@@ -4775,3 +4775,26 @@ keinen Unterschied. Die Datei aus lauter verschiedenen Abfragen ist der langsame
 Fall: Die Grammatik liest die ersten 500 kB ihrer Abfragen und nicht mehr, und
 im Graphen kehrt die Wartezeit erst wieder, wenn sich die Datei ändert;
 `check rules` hat keinen Cache und parst die Datei in jedem Lauf.
+
+## 2026-12-25 10:50 — Git-Aufrufe ohne die Programme des Repositorys
+
+**Was:** Wanduhrzeit des ganzen Prozesses, gestartet aus Git Bash unter Windows
+x86_64, in einem Klon von loomux (9 108 Dateien) mit einer geänderten Datei.
+Basis v1.33.0; Änderung: Jeder Git-Aufruf schaltet die Programme ab, die das
+Repository nennt, und ein Vergleich des Arbeitsbaums listet vorher die
+Konfiguration und den Index. Nur warm: ein Lauf, der nicht zählt, dann 40 Läufe
+je Binary, beide Lauf für Lauf im Wechsel. Median (Minimum).
+
+| Befehl | v1.33.0 | Änderung |
+|---|---:|---:|
+| `wiki-gate` | 112 ms (107) | 144 ms (139) |
+| `graph blast --no-refresh` | 217 ms (209) | 268 ms (242) |
+| `graph blast --no-refresh --cached` | 134 ms (128) | 135 ms (130) |
+| `graph map` | 163 ms (152) | 160 ms (153) |
+| `hook pre-tool-use`, Edit | 44 ms (37) | 44 ms (36) |
+| `hook session-start` | 41 ms (35) | 43 ms (35) |
+
+Ein Vergleich des Arbeitsbaums kostet unter Windows 30 bis 50 ms mehr: zwei
+weitere Git-Prozesse, `git config --list` und `git ls-files --stage`. Die übrigen
+Befehle und die beiden Hooks vergleichen nichts, dort zeigt sich kein
+Unterschied. Die Ausgabe aller Befehle war gleich.

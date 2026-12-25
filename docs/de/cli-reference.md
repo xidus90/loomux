@@ -31,6 +31,20 @@ PostToolUse zeigt (gemessen mit agy 1.2.12, 2026-09-28).
 - `LOOMUX_STATE_DIR`: Überschreibt das globale Zustandsverzeichnis (Standard: `%LOCALAPPDATA%\loomux` unter Windows, `~/.local/state/loomux` unter POSIX).
 - `loomux version` (auch `--version`, `-v`): gibt `loomux <version>` auf `stdout` aus und endet mit `0`; ein Entwicklungsbuild nennt `0.0.0-dev`.
 
+### Git in einem fremden Repository
+Die eigene `.git/config` eines Repositorys kann Programme nennen, die git schon beim Lesen startet, und ein entpacktes Archiv oder ein kopierter Ordner bringt diese Datei mit. Wenn loomux selbst git aufruft, schaltet es sie ab:
+
+- **Jeder Aufruf**: `core.fsmonitor` (auch den eingebauten Daemon von git, denn beides zu unterscheiden würde einen eigenen Aufruf kosten), `log.showSignature` und damit `gpg.program`, dazu das Nachladen fehlender Objekte.
+- **Aufrufe, die den Arbeitsbaum vergleichen** (`graph blast`, `check blast-audit`, `wiki-gate`, `flow run`, `godot rescan`): auch die Hooks und die Inhaltsfilter (`filter.<name>.clean` und `.process`), die das Repository oder ein Submodul in der eigenen Konfiguration definiert. Filter aus deiner globalen oder der Systemkonfiguration bleiben an, git-lfs arbeitet also wie gewohnt. Was sich nicht abschalten lässt, beendet den Aufruf mit einem Fehler statt mit einem Vergleich: `lfs.extension.<name>` in der eigenen Konfiguration des Repositorys, dessen Befehle git-lfs starten würde, ein Filtername, der kein UTF-8 ist, mehr Filter, als in etwa 30 KB passen, und ein Submodul, das auf ein Repository um es herum zurückführt.
+- **Aufrufe, die schreiben** (der Baum des `stop`-Hooks, die Commits von `brain`): Die Filter bleiben an, sonst würde git-crypt Klartext ablegen. Den Baum des `stop`-Hooks schreibt loomux ohne die Hooks des Repositorys.
+
+Was sich dadurch für dich ändert:
+
+- Ist ein Filter nur im Repository definiert, wie bei git-crypt und `git lfs install --local`, sieht ein Vergleich die rohe Datei. Eine Datei, die git erneut lesen muss, erscheint dann als ganz geändert, obwohl sie es nicht ist: nach einem geänderten Zeitstempel und auch direkt nach einem gewöhnlichen `git checkout` oder `git commit`. `wiki-gate` kann dafür Drift melden, und `graph blast` und `check blast-audit` betrachten dann den Arbeitsbaum statt des letzten Commits; alle drei nennen den Filter in einem Hinweis. In einem Repository, dem du vertraust, behebt das ein einmaliges `git status`; definiere den Filter in `~/.gitconfig`, dann bleibt er an.
+- In einem partiellen Klon scheitert ein Aufruf, der ein noch nicht geladenes Objekt braucht, und nennt das Objekt und den Befehl, der es lädt, etwa `graph blast --base <ref>` oder `graph blast` bei sauberem Baum, das mit dem letzten Commit vergleicht. Führe dasselbe `git diff` einmal von Hand aus (`git diff <ref>...HEAD`, `git diff HEAD~1...HEAD`), dann lädt git die Objekte.
+
+Weiter wirksam, weil das Abschalten gewöhnliche Repositorys stören würde: Der `stop`-Hook führt die clean-Filter des Repositorys aus, ein Commit von `brain` dessen Filter und dessen Hook `reference-transaction`, und `subagent-start` und `subagent-stop` fragen `origin` über das, was das Repository als `core.sshCommand`, `credential.helper` oder `remote.origin.uploadpack` setzt. Die Prüf-Lanes und Git-Hooks eines Projekts führen ohnehin dessen Code aus. Starte keinen Agenten mit Hooks in einem Repository, dem du nicht vertraust.
+
 ---
 
 ## 2. Policy & Prüfketten (`loomux check`)
@@ -481,9 +495,13 @@ ist.
   bleibt die Datei unberührt. Ein Godot-3-Projekt gilt als importiert, sobald
   die Liste jeden `class_name` nennt, den es deklariert, die seiner Addons
   eingeschlossen.
-- **Was es fährt**: `<godot> --path <root> --headless --import`. Die Ausgabe
-  ist nach der Sprache des Editors lokalisiert, darum zählen nur der Exit-Code
-  und der Cache.
+- **Was es fährt**: `<godot> --path <root> --headless --import --quit-after
+  500`. Die 500 Frames, rund drei Sekunden, verhindern, dass der Editor von
+  Godot 4.5 bis 4.8 beim Beenden abstürzt, nachdem er ein Projekt mit einer
+  GDExtension importiert hat
+  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645));
+  einen Import brechen sie nicht ab. Die Ausgabe ist nach der Sprache des
+  Editors lokalisiert, darum zählen nur der Exit-Code und der Cache.
 - **Rust-Extension**: Vor dem Import baut es die godot-rust-Extension des
   Projekts genau wie `check godot-suite` (dort nachlesen), weil der Import sie
   lädt; ein Baufehler oder fehlendes `cargo` ist ein Fehler, und die Engine

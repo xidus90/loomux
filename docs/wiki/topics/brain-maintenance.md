@@ -8,8 +8,8 @@ sources:
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:5e147d28d97e19b33ff12a034e369cce8736c9d7d999f62796f9861aeb0f8334"
-    revision: 60
+    content_hash: "sha256:a9ac90410d1f183450cd8b8e203ed7a19989db47f0fbbb44542fa4054ebf0341"
+    revision: 62
 ---
 
 Die Pflegeschicht ist mit **Stufe 3** gebaut,

@@ -106,7 +106,7 @@ func gitIn(t *testing.T, root string, args ...string) string {
 	}, args...)...)
 	cmd.Dir = root
 	cmd.Env = append(gitenv.Environ(),
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+config,
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+config, "GIT_ALLOW_PROTOCOL=file",
 		"GIT_AUTHOR_NAME=loomux tests", "GIT_AUTHOR_EMAIL=tests@loomux.invalid",
 		"GIT_COMMITTER_NAME=loomux tests", "GIT_COMMITTER_EMAIL=tests@loomux.invalid")
 	out, err := cmd.CombinedOutput()

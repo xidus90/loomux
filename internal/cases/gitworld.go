@@ -243,7 +243,7 @@ func (g *worldGit) runAt(n int, args ...string) string {
 	cmd := exec.Command("git", append([]string{"-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + os.DevNull}, args...)...)
 	cmd.Dir = g.dir
 	cmd.Env = append(gitenv.Environ(),
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+g.config,
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+g.config, "GIT_ALLOW_PROTOCOL=file",
 		"GIT_AUTHOR_NAME=loomux cases", "GIT_AUTHOR_EMAIL=cases@loomux.invalid", "GIT_AUTHOR_DATE="+date,
 		"GIT_COMMITTER_NAME=loomux cases", "GIT_COMMITTER_EMAIL=cases@loomux.invalid", "GIT_COMMITTER_DATE="+date)
 	out, err := cmd.CombinedOutput()

@@ -316,7 +316,8 @@ func writeContentTree(root, real, index string) (string, error) {
 	default:
 		return "", err
 	}
-	env := []string{"GIT_INDEX_FILE=" + index}
+	// The filters stay on: these calls write objects.
+	env := append(gitenv.WithoutHooks(), "GIT_INDEX_FILE="+index)
 	// Two calls, one arm: everything the working tree holds goes in, and
 	// loomux's own state comes back out. --ignore-unmatch, because a
 	// repository that has never carried that directory is the ordinary case.
@@ -441,7 +442,11 @@ func ChangedFiles(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	status, err := git(root, "status", "--porcelain", "-z", "-uall")
+	env, _, err := gitenv.ForCompare(root)
+	if err != nil {
+		return nil, err
+	}
+	status, err := gitWith(root, env, "status", "--porcelain", "-z", "-uall")
 	if err != nil {
 		return nil, err
 	}

@@ -9,13 +9,13 @@ sources:
   - id: benchmarks
     resource: brain://project/loomux/docs/de/benchmarks.md
     doc_id: 01M47W91R5MPENKN7N34H6QTNT
-    content_hash: "sha256:11dda5794a3ef7aa7d469d4eec6b3e6c6b2375dbfdc34612adf9c4c07f2a787e"
-    revision: 25
+    content_hash: "sha256:f5fbcda636392a8d140f5a7a7e9ff8bad106fd5cc560c977b8dfc6b8258b9e33"
+    revision: 26
   - id: code-graph
     resource: brain://project/loomux/docs/wiki/topics/code-graph.md
     doc_id: 01M39NDHWJPTMR7NKS5RZ78AWK
-    content_hash: "sha256:65a30a992eb5e0d57f27931aabc6dbaa9542f5e13b6f8f6dd4fcbb6bf0f15c8c"
-    revision: 47
+    content_hash: "sha256:1ab7a8f8a646b2fffd21c43ba4c88377002873bc98a4c9bc79b10523c568272d"
+    revision: 49
 ---
 
 ## Frage
