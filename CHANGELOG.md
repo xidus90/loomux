@@ -7,6 +7,18 @@ follow [Semantic Versioning](https://semver.org/).
 Entries marked `-beta` belong to the pre-release count before 1.0.0; their
 tags were deleted when 1.0.0 was released, the pull requests they link stay.
 
+## [1.33.1] - 2026-12-25
+
+<https://github.com/xidus90/loomux/pull/242>
+
+### Security
+- Reading commands and session hooks no longer start programs that a repository names in its own git settings: file system monitors, content filters, hooks, diff and signature programs, and the fetch of missing objects. The stop hook still runs the repository's content filters, and the subagent hooks still follow its connection settings for `git ls-remote`.
+
+### Changed
+- `graph blast`, `check blast-audit` and `wiki-gate` leave content filters off that only the repository defines, and say so. A file such a filter covers can show as changed until `git status` has run once or the filter is defined in `~/.gitconfig`.
+- These commands stop with an error when a repository brings settings that cannot be switched off: its own `lfs.extension.*`, filter names that are not UTF-8, too many filters, or a submodule that leads back to its parent.
+- In a partial clone, `graph blast` no longer fetches missing objects by itself and names the command that does.
+
 ## [1.33.0] - 2026-12-24
 
 <https://github.com/xidus90/loomux/pull/241>
