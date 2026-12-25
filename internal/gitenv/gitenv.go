@@ -1,8 +1,8 @@
-// Package gitenv keeps git's own environment out of loomux's git calls.
+// Package gitenv keeps git's own environment, and the programs a repository's
+// configuration names, out of loomux's git calls.
 package gitenv
 
 import (
-	"os"
 	"runtime"
 	"strings"
 )
@@ -108,11 +108,6 @@ func clean(parent []string, fold bool) []string {
 		cleaned = append(cleaned, entry)
 	}
 	return cleaned
-}
-
-// Environ is Clean over this process's own environment.
-func Environ() []string {
-	return Clean(os.Environ())
 }
 
 func contains(names []string, name string) bool {

@@ -36,13 +36,13 @@ func TestGetGitChangedFilesIgnoresAnInheritedGitDir(t *testing.T) {
 	t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
 	t.Setenv("GIT_WORK_TREE", decoy)
 
-	if changed, underGit, err := getGitChangedFiles(t.TempDir()); changed != nil || underGit || err != nil {
+	if changed, _, underGit, err := getGitChangedFiles(t.TempDir()); changed != nil || underGit || err != nil {
 		t.Fatalf("a directory that is no repository answered with %v, %v, %v", changed, underGit, err)
 	}
 }
 
 func TestGetGitChangedFilesListsTheChangedPaths(t *testing.T) {
-	changed, _, _ := getGitChangedFiles(decoyRepo(t))
+	changed, _, _, _ := getGitChangedFiles(decoyRepo(t))
 	if len(changed) != 1 || changed[0] != "loud.md" {
 		t.Fatalf("got %v", changed)
 	}
@@ -72,7 +72,7 @@ func TestGetGitChangedFilesKeepsThePathOfAWorktreeOnlyChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	changed, _, _ := getGitChangedFiles(root)
+	changed, _, _, _ := getGitChangedFiles(root)
 	if len(changed) != 1 || changed[0] != "loud.md" {
 		t.Fatalf("got %v, want the whole path", changed)
 	}
@@ -118,6 +118,24 @@ func TestCheckWikiGateReportsDriftForAWikiInTheSameRepository(t *testing.T) {
 
 	drift := driftOf(CheckWikiGate(project))
 	if len(drift) != 1 || !strings.Contains(drift[0].Message, "(1 changed files)") {
+		t.Fatalf("got %v", drift)
+	}
+}
+
+// A filter only the repository defines stays off, and then an unchanged file
+// can read as drift: the message says so.
+func TestCheckWikiGateNamesTheFilterThatStayedOff(t *testing.T) {
+	project := decoyRepo(t)
+	mkdir(t, project, "docs", "wiki")
+	cmd := exec.Command("git", "config", "filter.crypt.clean", "cat")
+	cmd.Dir = project
+	cmd.Env = gitenv.Environ()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git config: %v: %s", err, out)
+	}
+
+	drift := driftOf(CheckWikiGate(project))
+	if len(drift) != 1 || !strings.Contains(drift[0].Message, `["crypt"]`) {
 		t.Fatalf("got %v", drift)
 	}
 }
@@ -220,6 +238,37 @@ func TestCheckWikiGateDoesNotJudgeDriftForAWikiThatIsNoRepository(t *testing.T) 
 	violations := CheckWikiGate(project)
 	if len(driftOf(violations)) != 0 || len(gitFailuresOf(violations)) != 0 {
 		t.Fatalf("got %v", violations)
+	}
+}
+
+// The index reads fine here, and git status alone fails, in the submodule.
+func TestCheckWikiGateReportsAStatusThatFailsInASubmodule(t *testing.T) {
+	project := t.TempDir()
+	mkdir(t, project, "docs", "wiki")
+	sub := mkdir(t, project, "sub")
+	for _, call := range []struct {
+		dir  string
+		args []string
+	}{
+		{project, []string{"init", "-q"}},
+		{sub, []string{"init", "-q"}},
+		{sub, []string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "s"}},
+		{project, []string{"add", "sub"}},
+	} {
+		cmd := exec.Command("git", call.args...)
+		cmd.Dir = call.dir
+		cmd.Env = gitenv.Environ()
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", call.args, err, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(sub, ".git", "config"), []byte("[broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	failures := gitFailuresOf(CheckWikiGate(project))
+	if len(failures) != 1 || !strings.Contains(failures[0].Message, "bad config") {
+		t.Fatalf("got %v", failures)
 	}
 }
 

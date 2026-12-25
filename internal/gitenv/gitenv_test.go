@@ -1,7 +1,6 @@
 package gitenv
 
 import (
-	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -85,8 +84,5 @@ func TestEnvironReadsThisProcess(t *testing.T) {
 	}
 	if !slices.Contains(environ, "LOOMUX_GITENV_PROBE=1") {
 		t.Fatal("Environ dropped a variable that is not git's")
-	}
-	if len(environ) >= len(os.Environ()) {
-		t.Fatalf("Environ = %d entries, os.Environ = %d; want fewer", len(environ), len(os.Environ()))
 	}
 }

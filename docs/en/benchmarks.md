@@ -4705,3 +4705,26 @@ ranges overlap at this load, so these runs do not settle a difference. The file
 of distinct queries is the slow case: the grammar reads the first 500 kB of its
 queries and no more. In the graph the wait comes back only when the file
 changes; `check rules` keeps no cache and parses the file in every run.
+
+## 2026-12-25 10:50 — Git calls without the repository's programs
+
+**What:** wall time of the whole process, started from Git Bash on Windows
+x86_64, in a clone of loomux (9 108 files) with one changed file. Baseline
+v1.33.0; change: every git call switches off the programs the repository
+names, and a comparison of the working tree first lists the configuration and
+the index. Warm only: one run that does not count, then 40 runs of each binary,
+the two taking turns run by run. Median (minimum).
+
+| Command | v1.33.0 | change |
+|---|---:|---:|
+| `wiki-gate` | 112 ms (107) | 144 ms (139) |
+| `graph blast --no-refresh` | 217 ms (209) | 268 ms (242) |
+| `graph blast --no-refresh --cached` | 134 ms (128) | 135 ms (130) |
+| `graph map` | 163 ms (152) | 160 ms (153) |
+| `hook pre-tool-use`, Edit | 44 ms (37) | 44 ms (36) |
+| `hook session-start` | 41 ms (35) | 43 ms (35) |
+
+A comparison of the working tree costs 30 to 50 ms more on Windows: two more git
+processes, `git config --list` and `git ls-files --stage`. The other commands and
+the two hooks compare nothing, and no difference shows there. The output of all
+commands was the same.

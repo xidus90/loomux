@@ -7,13 +7,13 @@ sources:
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:59cec9a8273f55f56edd47236a754be08e40ab99fb46e007365df25cc577831b"
-    revision: 61
+    content_hash: "sha256:a9ac90410d1f183450cd8b8e203ed7a19989db47f0fbbb44542fa4054ebf0341"
+    revision: 62
   - id: benchmarks
     resource: brain://project/loomux/docs/de/benchmarks.md
     doc_id: 01M47W91R5MPENKN7N34H6QTNT
-    content_hash: "sha256:11dda5794a3ef7aa7d469d4eec6b3e6c6b2375dbfdc34612adf9c4c07f2a787e"
-    revision: 25
+    content_hash: "sha256:f5fbcda636392a8d140f5a7a7e9ff8bad106fd5cc560c977b8dfc6b8258b9e33"
+    revision: 26
   - id: erste-schritte
     resource: brain://project/loomux/docs/de/getting-started.md
     doc_id: 01M47W91R51JAGYP0JXJFDFAR4

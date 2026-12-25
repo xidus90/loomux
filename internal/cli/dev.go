@@ -433,7 +433,7 @@ func defaultProcessRunner(dir string, argv []string, stdin []byte, timeout time.
 func defaultCloner(repoURL, targetDir string) (string, error) {
 	if _, err := os.Stat(targetDir); os.IsNotExist(err) {
 		cmd := exec.Command("git", "clone", "-c", "core.longpaths=true", "--depth=1", repoURL, targetDir)
-		cmd.Env = gitenv.Environ()
+		cmd.Env = append(gitenv.Environ(), "GIT_ALLOW_PROTOCOL=https")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			// A clone whose checkout failed leaves a partial tree; kept, the
 			// next run would find the directory and benchmark it silently.

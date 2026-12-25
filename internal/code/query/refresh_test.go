@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,7 +110,7 @@ func TestRefreshGraphReportsAFailedRebuild(t *testing.T) {
 func noGit(t *testing.T) {
 	t.Helper()
 	old := gitOutput
-	gitOutput = func(_ string, args ...string) ([]byte, error) {
+	gitOutput = func(_ []string, _ string, args ...string) ([]byte, error) {
 		t.Fatalf("git %v was called", args)
 		return nil, nil
 	}
@@ -238,6 +239,25 @@ func TestGraphPrereqIgnoresTheIndex(t *testing.T) {
 	}
 	if ok, note := GraphReady(root); ok || note != "nothing staged" {
 		t.Fatalf("GraphReady: %v %q", ok, note)
+	}
+}
+
+// Even --quiet runs a diff program the repository names, under
+// diff.trustExitCode.
+func TestGraphReadyRunsNoDiffProgram(t *testing.T) {
+	root := stagedAdd(t)
+	var last []string
+	old := gitOutput
+	gitOutput = func(env []string, dir string, args ...string) ([]byte, error) {
+		last = args
+		return old(env, dir, args...)
+	}
+	t.Cleanup(func() { gitOutput = old })
+	GraphReady(root)
+	for _, flag := range []string{"--cached", "--no-ext-diff", "--no-textconv"} {
+		if !slices.Contains(last, flag) {
+			t.Errorf("diff call %q lacks %s", last, flag)
+		}
 	}
 }
 

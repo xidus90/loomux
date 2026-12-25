@@ -31,6 +31,20 @@ agy 1.2.12, 2026-09-28).
 - `LOOMUX_STATE_DIR`: Overrides the global state directory (defaults to `%LOCALAPPDATA%\loomux` on Windows or `~/.local/state/loomux` on POSIX).
 - `loomux version` (also `--version`, `-v`): prints `loomux <version>` on `stdout` and exits `0`; a development build says `0.0.0-dev`.
 
+### Git in a Repository You Did Not Write
+A repository's own `.git/config` can name programs that git starts even when it only reads, and an unpacked archive or a copied folder brings that file along. When loomux itself calls git it switches them off:
+
+- **Every call**: `core.fsmonitor` (git's built-in daemon included, because telling the two apart would cost a call of its own), `log.showSignature` and with it `gpg.program`, and the fetching of missing objects.
+- **Calls that compare the working tree** (`graph blast`, `check blast-audit`, `wiki-gate`, `flow run`, `godot rescan`): also the hooks and the content filters (`filter.<name>.clean` and `.process`) that the repository or a submodule defines in its own configuration. Filters from your global or system configuration stay on, so git-lfs works as usual. What cannot be switched off ends the call with an error instead of a comparison: `lfs.extension.<name>` in the repository's own configuration, whose commands git-lfs would start, a filter name that is not UTF-8, more filters than fit into about 30 KB, and a submodule that leads back to a repository around it.
+- **Calls that write** (the `stop` hook's tree, `brain` commits): the filters stay on, or git-crypt would store plain text. The `stop` hook's tree is written without the repository's hooks.
+
+What this changes for you:
+
+- With a filter defined only in the repository, as git-crypt and `git lfs install --local` do, a comparison sees the raw file. A file that git has to read again then shows as changed as a whole although it is not: after its timestamp changed, and also right after an ordinary `git checkout` or `git commit`. `wiki-gate` can report drift for it, and `graph blast` and `check blast-audit` then look at the working tree instead of the last commit; all three name the filter in a note. In a repository you trust, one `git status` clears it; define the filter in `~/.gitconfig` to keep it on.
+- In a partial clone, a call that needs an object not fetched yet fails and names the object and the command that fetches it, for example `graph blast --base <ref>`, or `graph blast` with a clean tree, which compares with the last commit. Run the same `git diff` once by hand (`git diff <ref>...HEAD`, `git diff HEAD~1...HEAD`); git fetches the objects.
+
+Still in effect, because switching it off would break ordinary repositories: the `stop` hook runs the repository's clean filters, a commit of `brain` runs its filters and its `reference-transaction` hook, and `subagent-start` and `subagent-stop` ask `origin` through whatever `core.sshCommand`, `credential.helper` or `remote.origin.uploadpack` the repository sets. The check lanes and git hooks of a project run its code anyway. Do not start an agent with hooks in a repository you do not trust.
+
 ---
 
 ## 2. Policy & Verification (`loomux check`)

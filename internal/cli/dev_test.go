@@ -1071,3 +1071,12 @@ func TestDevRecordPopplerWritesOneAnswerPerPDF(t *testing.T) {
 		t.Errorf("an unwritable --out: %d", code)
 	}
 }
+
+// Nothing listens there, so the clone fails either way; it must fail at the
+// connection and not because https is switched off.
+func TestTheBenchmarkCloneMayUseHTTPS(t *testing.T) {
+	_, err := defaultCloner("https://127.0.0.1:1/x.git", filepath.Join(t.TempDir(), "x"))
+	if err == nil || !strings.Contains(err.Error(), "git clone") || strings.Contains(err.Error(), "not allowed") {
+		t.Fatalf("err = %v", err)
+	}
+}

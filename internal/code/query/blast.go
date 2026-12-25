@@ -10,6 +10,7 @@ import (
 	"github.com/xidus90/loomux/internal/code/blast"
 	"github.com/xidus90/loomux/internal/code/diff"
 	"github.com/xidus90/loomux/internal/code/model"
+	"github.com/xidus90/loomux/internal/gitenv"
 )
 
 // BlastOptions picks the change and how far its radius reaches.
@@ -73,7 +74,10 @@ func blastWith(root string, opts BlastOptions) (BlastAnswer, *model.Graph, []str
 		rng = opts.Base + "...HEAD"
 		rev = rng
 	}
-	files, err := changedFiles(root, flags, rev)
+	files, note, err := changedFiles(root, flags, rev)
+	if note != "" && len(files) > 0 {
+		notes = append(notes, note)
+	}
 	// Asked only once git failed: a missing HEAD is the one failure with a
 	// message of its own, and the probe costs a git call. A probe that fails
 	// itself says why better than the diff: outside a repository git diff
@@ -95,7 +99,7 @@ func blastWith(root string, opts BlastOptions) (BlastAnswer, *model.Graph, []str
 			return BlastAnswer{}, nil, notes, fmt.Errorf("%w: HEAD has no parent commit", ErrNoHistory)
 		}
 		rng, rev = "HEAD~1...HEAD", "HEAD~1...HEAD"
-		files, err = changedFiles(root, nil, rev)
+		files, _, err = changedFiles(root, nil, rev)
 	}
 	if err != nil {
 		return BlastAnswer{}, nil, notes, err
@@ -151,7 +155,7 @@ func blastWith(root string, opts BlastOptions) (BlastAnswer, *model.Graph, []str
 // it does not; any other failure (no repository, a refused safe.directory, a
 // broken one) is git's, and returned as git said it.
 func hasRevision(root, rev string) (bool, error) {
-	_, err := gitOutput(root, "rev-parse", "--verify", "-q", rev+"^{commit}")
+	_, err := gitOutput(nil, root, "rev-parse", "--verify", "-q", rev+"^{commit}")
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -163,28 +167,43 @@ func hasRevision(root, rev string) (bool, error) {
 }
 
 // changedFiles asks git twice: which files, then which lines. The revision
-// comes after --end-of-options, so git never reads it as an option.
-func changedFiles(root string, flags []string, rev string) ([]diff.File, error) {
+// comes after --end-of-options, so git never reads it as an option. note is
+// ForCompare's.
+func changedFiles(root string, flags []string, rev string) (files []diff.File, note string, err error) {
+	// The index and a range name no file of the working tree.
+	var env []string
+	if rev == "HEAD" && len(flags) == 0 {
+		if env, note, err = gitenv.ForCompare(root); err != nil {
+			return nil, "", err
+		}
+	}
+	// Fetching is off, and git's complaint alone reads like a wrong setting.
+	defer func() {
+		if err != nil && strings.Contains(err.Error(), "fatal: transport '") {
+			err = fmt.Errorf("%w; this partial clone has not fetched the object yet: if you trust the repository, run once: git diff %s", err, strings.Join(append(flags, rev), " "))
+		}
+	}()
 	tail := append(append(flags, "--end-of-options"), rev)
 	args := append([]string{"diff", "--relative", "-M", "--name-status", "-z"}, diffPrefixes...)
-	names, err := gitOutput(root, append(args, tail...)...)
+	names, err := gitOutput(env, root, append(args, tail...)...)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	files, err := diff.ParseNameStatus(bytes.NewReader(names))
+	files, err = diff.ParseNameStatus(bytes.NewReader(names))
 	if err != nil || len(files) == 0 {
-		return files, err
+		return files, note, err
 	}
 	// Each flag overrides a setting of the user's that would change the
 	// patch: a hunk fused under diff.interHunkContext spans lines nobody
-	// changed and seeds the symbols between them.
+	// changed and seeds the symbols between them. A submodule's diff would run
+	// that repository's diff.external, past our --no-ext-diff.
 	args = append([]string{"diff", "--relative", "-M", "--unified=0", "--inter-hunk-context=0",
-		"--no-color", "--no-ext-diff", "--no-textconv"}, diffPrefixes...)
-	patch, err := gitOutput(root, append(args, tail...)...)
+		"--no-color", "--no-ext-diff", "--no-textconv", "--submodule=short"}, diffPrefixes...)
+	patch, err := gitOutput(env, root, append(args, tail...)...)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return files, diff.ApplyHunks(files, bytes.NewReader(patch))
+	return files, note, diff.ApplyHunks(files, bytes.NewReader(patch))
 }
 
 // BlastReport formats a BlastAnswer one fact per line; empty sections are
