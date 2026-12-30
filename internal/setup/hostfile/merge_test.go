@@ -35,7 +35,7 @@ func TestMergeLeavesLoomuxsOwnSettingsByteForByte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Merge(claude, existing, Entries(claude, Canonical))
+	got, err := Merge(claude, existing, Entries(claude, Canonical, "windows"))
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestMergeAddsBesideOldEntriesAndNamesThem(t *testing.T) {
 		{"matcher":"Write|Edit|MultiEdit|NotebookEdit",
 		 "hooks":[{"type":"command","command":"notes-guard","timeout":15}]}
 	]}}`)
-	got, err := Merge(claude, existing, Entries(claude, Canonical))
+	got, err := Merge(claude, existing, Entries(claude, Canonical, "windows"))
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestMergeAddsBesideOldEntriesAndNamesThem(t *testing.T) {
 	if !reflect.DeepEqual(pre, wantPre) {
 		t.Fatalf("PreToolUse = %q, want %q", pre, wantPre)
 	}
-	again, err := Merge(claude, got.Merged, Entries(claude, Canonical))
+	again, err := Merge(claude, got.Merged, Entries(claude, Canonical, "windows"))
 	if err != nil {
 		t.Fatalf("second Merge: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestMergeKeepsAnOwnBlockWithAnotherCommand(t *testing.T) {
 
 func TestMergeRefusesWhatItCannotRead(t *testing.T) {
 	for _, input := range []string{`not json`, `[]`, `{"hooks": []}`, `{"hooks": {"Stop": {}}}`} {
-		_, err := Merge(claude, []byte(input), Entries(claude, Canonical))
+		_, err := Merge(claude, []byte(input), Entries(claude, Canonical, "windows"))
 		if err == nil {
 			t.Errorf("Merge(%s): want an error, not a repair", input)
 			continue
@@ -163,7 +163,7 @@ func TestMergeKeepsForeignTopLevelKeysInTheirOrder(t *testing.T) {
 
 func TestMergeWritesTheAntigravityGroup(t *testing.T) {
 	existing := []byte(`{"wiki-guard":{"PreToolUse":[{"matcher":"write_to_file","hooks":[{"type":"command","command":"notes-guard"}]}]}}`)
-	wanted := Entries(hosts.HostAntigravity, Canonical)
+	wanted := Entries(hosts.HostAntigravity, Canonical, "windows")
 	got, err := Merge(hosts.HostAntigravity, existing, wanted)
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
@@ -187,7 +187,7 @@ func TestMergeWritesTheAntigravityGroup(t *testing.T) {
 // get their handler directly, the tool events a block with matcher and hooks.
 // Merged again, the flat handlers count as ours and nothing is added.
 func TestMergeWritesAntigravitysFlatEventsFlat(t *testing.T) {
-	wanted := Entries(hosts.HostAntigravity, Canonical)
+	wanted := Entries(hosts.HostAntigravity, Canonical, "windows")
 	got, err := Merge(hosts.HostAntigravity, nil, wanted)
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
@@ -222,7 +222,7 @@ func TestMergeCarriesEveryOtherAntigravityGroupOver(t *testing.T) {
 		"            \"command\": \"notes-guard\"\n          }\n        ]\n      }\n    ]\n  }"
 	compact := `{"z":1.0,"a":"x \u0026 y","m":[true,null]}`
 	existing := []byte("{\n  \"indented\": " + indented + ",\n  \"compact\": " + compact + "\n}\n")
-	got, err := Merge(hosts.HostAntigravity, existing, Entries(hosts.HostAntigravity, Canonical))
+	got, err := Merge(hosts.HostAntigravity, existing, Entries(hosts.HostAntigravity, Canonical, "windows"))
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestMergeCarriesEveryOtherAntigravityGroupOver(t *testing.T) {
 // as a loomux binary runs the same hook; another loomux command, or another
 // program running a "hook", does not.
 func TestMergeNamesAnotherGroupThatRunsOurCommand(t *testing.T) {
-	wanted := Entries(hosts.HostAntigravity, Canonical)
+	wanted := Entries(hosts.HostAntigravity, Canonical, "windows")
 	pre := wanted[1].Command
 	group := func(command string) string {
 		return `{"PreToolUse":[{"hooks":[{"type":"command","command":` + strconvQuote(command) + `}]}]}`
@@ -300,7 +300,7 @@ func TestBinaryOfFollowsTheCheckout(t *testing.T) {
 	if got := BinaryOf(claude, own); got != Checkout {
 		t.Errorf("BinaryOf(loomux) = %s, want Checkout", got)
 	}
-	canonical, err := Merge(claude, nil, Entries(claude, Canonical))
+	canonical, err := Merge(claude, nil, Entries(claude, Canonical, "windows"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,13 +330,69 @@ func TestBinaryOfKnowsTheOldCheckoutForm(t *testing.T) {
 // Merge rewrites no command of ours, so an old checkout line stays and init
 // names the line to write instead of doubling the hook.
 func TestMergeNamesTheNewCheckoutLineForAnOldOne(t *testing.T) {
-	got, err := Merge(claude, []byte(oldCheckoutStop), Entries(claude, Checkout))
+	got, err := Merge(claude, []byte(oldCheckoutStop), Entries(claude, Checkout, "windows"))
 	if err != nil || len(got.Notes) != 1 || !strings.Contains(got.Notes[0], "loomux/dev/$(basename") {
 		t.Fatalf("err %v, notes %v", err, got.Notes)
 	}
 	if strings.Count(string(got.Merged), "hook stop") != 1 {
 		t.Fatalf("the hook must not run twice:\n%s", got.Merged)
 	}
+}
+
+// Entries that call ${LOCALAPPDATA} alone reach nothing away from Windows;
+// unlike the other stale forms they are rewritten, and only the program path,
+// so a hook of the project beside them and the rest of the file stay as they
+// are.
+func TestMergeReplacesTheOldLocalAppDataEntries(t *testing.T) {
+	old := `"${LOCALAPPDATA}/loomux/bin/loomux.exe" hook pre-tool-use --host claude --root "${CLAUDE_PROJECT_DIR}"`
+	oldFlat := `"${LOCALAPPDATA}/loomux/dev/$(basename "${CLAUDE_PROJECT_DIR}")/loomux.exe" hook stop --host claude --root "${CLAUDE_PROJECT_DIR}" --budget 270s`
+	existing := []byte(`{
+  "permissions": {"allow": ["Bash(ls)"]},
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]},
+      {"matcher": ` + strconvQuote(preToolMatcher(t)) + `, "hooks": [{"type": "command", "command": ` + strconvQuote(old) + `, "timeout": 15}]}
+    ],
+    "Stop": [{"hooks": [{"type": "command", "command": ` + strconvQuote(oldFlat) + `, "timeout": 300}]}]
+  }
+}
+`)
+	got, err := Merge(claude, existing, Entries(claude, Canonical, "windows"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pre := commands(t, got.Merged, "hooks", "PreToolUse")
+	if want := []string{"echo mine", Canonical + ` hook pre-tool-use --host claude ` + claudeRoot}; !slices.Equal(pre, want) {
+		t.Errorf("PreToolUse = %q, want %q", pre, want)
+	}
+	if stop := commands(t, got.Merged, "hooks", "Stop"); len(stop) != 1 ||
+		stop[0] != strings.Replace(oldFlat, `"${LOCALAPPDATA}/loomux/`, `"`+StateExpr+`/`, 1) {
+		t.Errorf("Stop = %q", stop)
+	}
+	for _, event := range []string{"PreToolUse", "Stop"} {
+		if !slices.ContainsFunc(got.Added, func(s string) bool { return strings.HasPrefix(s, event+"/") }) {
+			t.Errorf("%s is not reported as changed: Added = %q", event, got.Added)
+		}
+	}
+	if !strings.Contains(string(got.Merged), `"permissions"`) || strings.Contains(string(got.Merged), `"${LOCALAPPDATA}/`) {
+		t.Errorf("the rest of the file must stay and no old form remain:\n%s", got.Merged)
+	}
+	again, err := Merge(claude, got.Merged, Entries(claude, Canonical, "windows"))
+	if err != nil || !bytes.Equal(again.Merged, got.Merged) {
+		t.Errorf("a second merge must change nothing (err %v):\n%s", err, again.Merged)
+	}
+}
+
+// preToolMatcher is the matcher of Claude's PreToolUse entry.
+func preToolMatcher(t *testing.T) string {
+	t.Helper()
+	for _, e := range Entries(claude, Canonical, "windows") {
+		if e.Event == "PreToolUse" {
+			return e.Matcher
+		}
+	}
+	t.Fatal("no PreToolUse entry")
+	return ""
 }
 
 func TestBinaryOfReadsTheAntigravityGroup(t *testing.T) {
@@ -548,7 +604,7 @@ func TestMergeKeepsForeignCommandsUnescaped(t *testing.T) {
 		"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "a && b"}, "x & y"]}],
 		"Odd": {"k": "c < d"},
 		"PreToolUse": [{"matcher": "*", "hooks": {"q": "e & f"}}]}}`)
-	got, err := Merge(claude, existing, Entries(claude, Canonical))
+	got, err := Merge(claude, existing, Entries(claude, Canonical, "windows"))
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
 	}
@@ -566,7 +622,7 @@ func TestMergeRecognisesLoomuxEntriesWhereverTheyStand(t *testing.T) {
 	b := Canonical
 	all := func(skip string) string {
 		var blocks []string
-		for _, e := range Entries(claude, b) {
+		for _, e := range Entries(claude, b, "windows") {
 			if e.Event == "PreToolUse" {
 				continue
 			}
@@ -574,11 +630,11 @@ func TestMergeRecognisesLoomuxEntriesWhereverTheyStand(t *testing.T) {
 		}
 		return strings.Join(blocks, ", ") + ", " + skip
 	}
-	pre := `"${LOCALAPPDATA}/loomux/bin/loomux.exe" hook pre-tool-use --host claude --root x`
+	pre := Canonical + ` hook pre-tool-use --host claude --root x`
 	// Ours second in a block of the project on our matcher.
 	second := `"PreToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Grep|mcp__loomux__graph_find_code|mcp__loomux__graph_file_api|mcp__loomux__graph_trace_calls|mcp__loomux__graph_find_all|mcp__loomux__graph_repo_map|mcp__loomux__graph_blast", "hooks": [{"type": "command", "command": "echo x"}, {"type": "command", "command": ` + strconvQuote(pre) + `}]}]`
 	existing := []byte(`{"hooks": {` + all(second) + `}}`)
-	got, err := Merge(claude, existing, Entries(claude, b))
+	got, err := Merge(claude, existing, Entries(claude, b, "windows"))
 	if err != nil {
 		t.Fatalf("second: %v", err)
 	}
@@ -588,7 +644,7 @@ func TestMergeRecognisesLoomuxEntriesWhereverTheyStand(t *testing.T) {
 	// A command of ours under an earlier matcher, from before MultiEdit joined
 	// it, stays and gets a block for MultiEdit beside it.
 	olderMatcher := `"PreToolUse": [{"matcher": "Write|Edit|NotebookEdit|Bash|PowerShell", "hooks": [{"type": "command", "command": ` + strconvQuote(pre) + `}]}]`
-	got, err = Merge(claude, []byte(`{"hooks": {`+all(olderMatcher)+`}}`), Entries(claude, b))
+	got, err = Merge(claude, []byte(`{"hooks": {`+all(olderMatcher)+`}}`), Entries(claude, b, "windows"))
 	if err != nil {
 		t.Fatalf("old matcher: %v", err)
 	}
@@ -596,13 +652,13 @@ func TestMergeRecognisesLoomuxEntriesWhereverTheyStand(t *testing.T) {
 	if !reflect.DeepEqual(got.Added, []string{"PreToolUse/MultiEdit|Grep|mcp__loomux__graph_find_code|mcp__loomux__graph_file_api|mcp__loomux__graph_trace_calls|mcp__loomux__graph_find_all|mcp__loomux__graph_repo_map|mcp__loomux__graph_blast"}) || !reflect.DeepEqual(got.Notes, []string{note}) {
 		t.Errorf("old matcher: added %v, notes %v", got.Added, got.Notes)
 	}
-	wantPre := []string{pre, Entries(claude, b)[1].Command}
+	wantPre := []string{pre, Entries(claude, b, "windows")[1].Command}
 	if prePre := commands(t, got.Merged, "hooks", "PreToolUse"); !reflect.DeepEqual(prePre, wantPre) {
 		t.Errorf("old matcher: PreToolUse = %q, want %q", prePre, wantPre)
 	}
 	// Another hook of ours under another matcher is no stand-in.
 	other := `{"hooks": {"PreToolUse": [{"matcher": "Read", "hooks": [{"type": "command", "command": "loomux hook post-tool-use"}, "x"]}]}}`
-	if got, _ := Merge(claude, []byte(other), Entries(claude, b)); !slices.Contains(got.Added, "PreToolUse/Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Grep|mcp__loomux__graph_find_code|mcp__loomux__graph_file_api|mcp__loomux__graph_trace_calls|mcp__loomux__graph_find_all|mcp__loomux__graph_repo_map|mcp__loomux__graph_blast") {
+	if got, _ := Merge(claude, []byte(other), Entries(claude, b, "windows")); !slices.Contains(got.Added, "PreToolUse/Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Grep|mcp__loomux__graph_find_code|mcp__loomux__graph_file_api|mcp__loomux__graph_trace_calls|mcp__loomux__graph_find_all|mcp__loomux__graph_repo_map|mcp__loomux__graph_blast") {
 		t.Errorf("added %v", got.Added)
 	}
 	if hookEventOf("loomux hook") != "" || hookEventOf(`"unclosed`) != "" {
@@ -638,7 +694,7 @@ func TestBinaryOfReadsEveryCommandOfABlock(t *testing.T) {
 // is no object, and the file is refused rather than written over.
 func TestMergeRefusesANullRoot(t *testing.T) {
 	for _, existing := range []string{"null", " null\n"} {
-		_, err := Merge(claude, []byte(existing), Entries(claude, Canonical))
+		_, err := Merge(claude, []byte(existing), Entries(claude, Canonical, "windows"))
 		if err == nil || !strings.Contains(err.Error(), ".claude/settings.json") {
 			t.Errorf("Merge(%q): err = %v, want one naming the file", existing, err)
 		}
@@ -685,7 +741,7 @@ func TestMergeNamesNothingForACurrentOwnEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Merge(claude, existing, Entries(claude, BinaryOf(claude, existing)))
+	got, err := Merge(claude, existing, Entries(claude, BinaryOf(claude, existing), "windows"))
 	if err != nil || len(got.Notes) != 0 {
 		t.Fatalf("notes %v, err %v; want none for loomux's own settings", got.Notes, err)
 	}
@@ -700,7 +756,7 @@ func TestTheRepositorysOwnSettingsNeedNoChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Merge(claude, own, Entries(claude, BinaryOf(claude, own)))
+	got, err := Merge(claude, own, Entries(claude, BinaryOf(claude, own), "windows"))
 	if err != nil || len(got.Added) != 0 || len(got.Notes) != 0 || !bytes.Equal(got.Merged, own) {
 		t.Fatalf("added %v, notes %v, err %v; init would change .claude/settings.json", got.Added, got.Notes, err)
 	}
@@ -715,7 +771,7 @@ func TestTheRepositorysOwnAntigravityHooksNeedNoChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	host := hosts.HostAntigravity
-	got, err := Merge(host, own, Entries(host, BinaryOf(host, own)))
+	got, err := Merge(host, own, Entries(host, BinaryOf(host, own), "windows"))
 	if err != nil || len(got.Added) != 0 || len(got.Notes) != 0 || !bytes.Equal(got.Merged, own) {
 		t.Fatalf("added %v, notes %v, err %v; init would change .agents/hooks.json", got.Added, got.Notes, err)
 	}
@@ -725,11 +781,11 @@ func TestTheRepositorysOwnAntigravityHooksNeedNoChange(t *testing.T) {
 // PreToolUse block under matcher instead of the one Entries wants.
 func antigravityWithMatcher(t *testing.T, matcher string) []byte {
 	t.Helper()
-	fresh, err := Merge(hosts.HostAntigravity, nil, Entries(hosts.HostAntigravity, Canonical))
+	fresh, err := Merge(hosts.HostAntigravity, nil, Entries(hosts.HostAntigravity, Canonical, "windows"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `"matcher": ` + strconvQuote(Entries(hosts.HostAntigravity, Canonical)[1].Matcher)
+	want := `"matcher": ` + strconvQuote(Entries(hosts.HostAntigravity, Canonical, "windows")[1].Matcher)
 	if !bytes.Contains(fresh.Merged, []byte(want)) {
 		t.Fatalf("no PreToolUse matcher to replace in\n%s", fresh.Merged)
 	}
@@ -741,7 +797,7 @@ func antigravityWithMatcher(t *testing.T, matcher string) []byte {
 func TestMergeAddsABlockForTheToolsAnOldMatcherLacks(t *testing.T) {
 	old := "write_to_file|replace_file_content|multi_replace_file_content|run_command|send_command_input"
 	existing := antigravityWithMatcher(t, old)
-	wanted := Entries(hosts.HostAntigravity, Canonical)
+	wanted := Entries(hosts.HostAntigravity, Canonical, "windows")
 	got, err := Merge(hosts.HostAntigravity, existing, wanted)
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
@@ -768,7 +824,7 @@ func TestMergeAddsABlockForTheToolsAnOldMatcherLacks(t *testing.T) {
 // next run finds both, adds nothing and names both.
 func TestMergeAddsNothingTwiceForASplitMatcher(t *testing.T) {
 	old := "write_to_file|replace_file_content|multi_replace_file_content|run_command|send_command_input"
-	wanted := Entries(hosts.HostAntigravity, Canonical)
+	wanted := Entries(hosts.HostAntigravity, Canonical, "windows")
 	first, err := Merge(hosts.HostAntigravity, antigravityWithMatcher(t, old), wanted)
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
@@ -940,5 +996,44 @@ func TestFormatBlockWritesAFlatBlockAsACommand(t *testing.T) {
 	want := "{\n  \"type\": \"command\",\n  \"command\": \"x\",\n  \"timeout\": 15\n}"
 	if got != want {
 		t.Fatalf("formatBlock = %q, want %q", got, want)
+	}
+}
+
+// Only a command of ours that starts with the old program path moves: a hook
+// of the project in the same block stays as it is, so does a command of ours
+// that points anywhere else, and an entry under an older matcher is rewritten
+// and reported under that matcher.
+func TestMigrateTouchesOnlyOurCommandsWithTheOldPrefix(t *testing.T) {
+	const legacy = `"${LOCALAPPDATA}/loomux/bin/loomux.exe" hook pre-tool-use --host claude`
+	foreign := `"${LOCALAPPDATA}/loomux/bin/other-tool.exe" run`
+	elsewhere := `"${LOCALAPPDATA}/elsewhere/bin/loomux.exe" hook stop --host claude`
+	existing := []byte(`{"hooks": {
+    "PreToolUse": [{"matcher": "Write|Edit", "hooks": [
+      {"type": "command", "command": ` + strconvQuote(foreign) + `},
+      {"type": "command", "command": ` + strconvQuote(legacy) + `}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": ` + strconvQuote(elsewhere) + `}]}]
+  }}`)
+	got, err := Merge(claude, existing, Entries(claude, Canonical, "windows"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root struct {
+		Hooks map[string][]struct {
+			Hooks []struct{ Command string } `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(got.Merged, &root); err != nil {
+		t.Fatal(err)
+	}
+	block := root.Hooks["PreToolUse"][0].Hooks
+	if len(block) != 2 || block[0].Command != foreign ||
+		block[1].Command != strings.Replace(legacy, `"${LOCALAPPDATA}/loomux/`, `"`+StateExpr+`/`, 1) {
+		t.Errorf("the block = %+v", block)
+	}
+	if stop := commands(t, got.Merged, "hooks", "Stop"); len(stop) != 1 || stop[0] != elsewhere {
+		t.Errorf("Stop = %q, want %q kept", stop, elsewhere)
+	}
+	if !slices.Contains(got.Added, "PreToolUse/Write|Edit") {
+		t.Errorf("the entry under the older matcher is not reported: Added = %q", got.Added)
 	}
 }

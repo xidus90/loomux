@@ -8,8 +8,11 @@
 // matcher is kept and named too; where it and the wanted matcher are flat
 // lists of tool names, a block for the tools it lacks is appended beside
 // it, so an upgrade guards a tool that joined the matcher since. Nothing is
-// rewritten and nothing removed: where the merge has nothing to add, the
-// file comes back byte for byte.
+// removed, and nothing rewritten but the program path of an entry that
+// calls ${LOCALAPPDATA} alone (migrate). Where the merge adds and rewrites
+// nothing, the file comes back byte for byte; where it does, the hook
+// container is written again, so what is not ours stays equal in meaning
+// and need not be equal in bytes.
 //
 // Antigravity's .agents/hooks.json is a map of named groups, and the name is
 // the identity: the group loomux is ours, every other group is carried over
@@ -40,13 +43,14 @@ import (
 	"strings"
 
 	"github.com/xidus90/loomux/internal/hosts"
+	"github.com/xidus90/loomux/internal/shellwords"
 )
 
 // Result is what Merge made of a hook file. Every slot is named
 // "<Event>/<Matcher>".
 type Result struct {
 	Merged  []byte   // equal to the input when Added is empty
-	Added   []string // an entry of ours appended
+	Added   []string // an entry of ours appended, or rewritten by migrate
 	Kept    []string // an entry of ours already there
 	Foreign []string // someone else's hook on the same event and matcher, kept
 	// Notes names an entry of ours kept under another matcher, with the
@@ -94,6 +98,9 @@ func Merge(host hosts.Host, existing []byte, wanted []Entry) (Result, error) {
 		if listed && !ok {
 			return Result{}, fmt.Errorf("%s: [%s].%s is not a list", file, key, entry.Event)
 		}
+		for _, matcher := range migrate(list) {
+			result.Added = append(result.Added, entry.Event+"/"+matcher)
+		}
 		slot := entry.Event + "/" + entry.Matcher
 		own, foreign, elsewhere, stale := find(list, entry)
 		if foreign {
@@ -137,6 +144,41 @@ func Merge(host hosts.Host, existing []byte, wanted []Entry) (Result, error) {
 	root[key] = orderHooks(hooks)
 	result.Merged = formatRoot(extractTopEntries(existing), root, key)
 	return result, nil
+}
+
+// legacyState is the program path of an entry that names ${LOCALAPPDATA}
+// alone, which is empty away from Windows.
+const legacyState = `${LOCALAPPDATA}/loomux/`
+
+// migrate rewrites the program path of every command of ours in list that
+// starts with legacyState to StateExpr, and returns the matcher of each
+// block it changed. Only that prefix moves: the arguments, the other
+// commands of the block and every hook of the project beside it stay as
+// they are, so the rewritten command is the one the table writes. Other
+// stale forms are not rewritten (see find); this one is, because it points
+// at nothing away from Windows.
+func migrate(list []any) (matchers []string) {
+	for _, raw := range list {
+		item, _ := raw.(map[string]any)
+		changed := false
+		rewrite := func(handler map[string]any) {
+			command, _ := handler["command"].(string)
+			if rest, ok := strings.CutPrefix(command, `"`+legacyState); ok && Owned(command) {
+				handler["command"] = `"` + StateExpr + "/" + rest
+				changed = true
+			}
+		}
+		rewrite(item)
+		hooks, _ := item["hooks"].([]any)
+		for _, raw := range hooks {
+			handler, _ := raw.(map[string]any)
+			rewrite(handler)
+		}
+		if changed {
+			matchers = append(matchers, matcherOf(item))
+		}
+	}
+	return matchers
 }
 
 // twiceRun names every group of an Antigravity hook file, other than ours
@@ -195,8 +237,8 @@ func collectCommands(v any, into map[string]bool) {
 }
 
 // BinaryOf is the binary the entries of host already call in existing:
-// Checkout when an entry of ours runs the checkout's binary -- the copy under
-// LOCALAPPDATA, or bin/loomux.exe as entries from before it called --,
+// Checkout when an entry of ours runs the checkout's binary -- the copy under the
+// state directory, or bin/loomux.exe as entries from before it called --,
 // Canonical otherwise, including for a file that does not parse.
 func BinaryOf(host hosts.Host, existing []byte) string {
 	var root map[string]any
@@ -209,7 +251,7 @@ func BinaryOf(host hosts.Host, existing []byte) string {
 		for _, rawBlock := range list {
 			block, _ := rawBlock.(map[string]any)
 			for _, command := range commandsOf(block) {
-				word := firstWord(command)
+				word := shellwords.Program(command)
 				if Owned(command) && strings.HasSuffix(word, "/loomux.exe") &&
 					strings.Contains(word, "${CLAUDE_PROJECT_DIR}") {
 					return Checkout

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode"
 
@@ -65,10 +66,10 @@ type Facts struct {
 	// upgrade's work, not init's.
 	BinaryThere bool
 	// CanonicalThere says whether the installed binary stands under
-	// LOCALAPPDATA, the one the post-merge hook calls in every project.
+	// the host state directory, the one the post-merge hook calls in every project.
 	CanonicalThere bool
 	// MergeHook says whether the hook directory git uses now holds a
-	// post-merge hook of ours.
+	// post-merge hook of ours in its current text (maintenance.HookCurrent).
 	MergeHook bool
 	// OnMerge says whether the declaration at Root consents to the merge
 	// hook with [maintenance] on_merge = true, read as merge-hook reads it.
@@ -80,6 +81,10 @@ type Facts struct {
 	// installed binary as an unquoted %LOCALAPPDATA% path, since agy breaks a
 	// quoted one, and cmd.exe would split that path there.
 	LocalAppDataSpaced bool
+	// GOOS is the system the host files are written for; "" is the one init
+	// runs on. It is a field so that both arms of what differs between
+	// Windows and the rest can be planned on either.
+	GOOS string
 	// Version is what the running init reports, cli's bareVersion: the number,
 	// with " (beta)" where its channel is one.
 	Version string
@@ -110,19 +115,18 @@ type Running struct {
 // gives the hook nobody to record for.
 func (f Facts) HookWanted() bool { return f.OnMerge && f.Registered }
 
+// goos is the system the host files are written for.
+func (f Facts) goos() string {
+	if f.GOOS == "" {
+		return runtime.GOOS
+	}
+	return f.GOOS
+}
+
 // BinaryPath is the file an entry calling binary runs: the checkout's copy
-// under LOCALAPPDATA, or the installed one there, "" when that is not set.
+// under the host state directory, or the installed one there.
 func BinaryPath(root, binary string) string {
-	if binary == hostfile.Checkout {
-		if dev := swap.DevDir(root); dev != "" {
-			return filepath.Join(dev, "loomux.exe")
-		}
-		return ""
-	}
-	if local := os.Getenv("LOCALAPPDATA"); local != "" {
-		return filepath.Join(local, "loomux", "bin", "loomux.exe")
-	}
-	return ""
+	return swap.Binary(root, binary == hostfile.Checkout)
 }
 
 // isFile says whether path names a file; "" names none.
@@ -213,7 +217,7 @@ func Gather(root, home string, running Running, git detect.Runner) (Facts, error
 	f.LocalAppDataSpaced = cmdSplits(os.Getenv("LOCALAPPDATA"))
 	if hooksNow != "" {
 		data, err := os.ReadFile(filepath.Join(hooksNow, "post-merge"))
-		f.MergeHook = err == nil && maintenance.OwnsHook(data)
+		f.MergeHook = err == nil && maintenance.HookCurrent(data)
 		// A hook that does not read is none: the project then starts in
 		// probation, which arms nothing it had armed before.
 		preCommit, _ := os.ReadFile(filepath.Join(hooksNow, "pre-commit"))

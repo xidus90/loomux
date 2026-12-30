@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/xidus90/loomux/internal/config"
+	"github.com/xidus90/loomux/internal/setup/hostfile"
 )
 
 // stateCall judges one tool call at root with stateDir as the state directory.
@@ -507,21 +508,24 @@ func TestEnvironmentVariablesAreExpandedByTheirOperator(t *testing.T) {
 		t.Fatal(err)
 	}
 	for in, want := range map[string]string{
-		"${LX_SET:-d}":        "/set",
-		"${LX_EMPTY:-d}":      "d",
-		"${LX_EMPTY-d}":       "",
-		"${LX_UNSET:=d}":      "d",
-		"${LX_SET:+alt}":      "alt",
-		"${LX_EMPTY:+alt}":    "",
-		"${LX_UNSET+alt}":     "",
-		"${LX_SET%/x}":        "/set",
-		"${LX_SET:?}":         "/set",
-		"${LX_UNSET:?}":       "${LX_UNSET:?}",
-		"$($env:LX_SET)/x":    "/set/x",
-		"$( $LX_SET )":        "/set",
-		"$(Get-Item $LX_SET)": "$(Get-Item /set)",
-		"%LX_SET%/x":          "/set/x",
-		"$LX_UNSET/x":         "$LX_UNSET/x",
+		"${LX_SET:-d}":                           "/set",
+		"${LX_EMPTY:-d}":                         "d",
+		"${LX_EMPTY-d}":                          "",
+		"${LX_UNSET:=d}":                         "d",
+		"${LX_SET:+alt}":                         "alt",
+		"${LX_EMPTY:+alt}":                       "",
+		"${LX_UNSET+alt}":                        "",
+		"${LX_SET%/x}":                           "/set",
+		"${LX_SET:?}":                            "/set",
+		"${LX_UNSET:?}":                          "${LX_UNSET:?}",
+		"$($env:LX_SET)/x":                       "/set/x",
+		"$( $LX_SET )":                           "/set",
+		"$(Get-Item $LX_SET)":                    "$(Get-Item /set)",
+		"%LX_SET%/x":                             "/set/x",
+		"$LX_UNSET/x":                            "$LX_UNSET/x",
+		"${LX_UNSET:-${LX_SET:-d}}":              "/set",
+		"${LX_UNSET:-${LX_UNSET2:-$LX_SET/x}}/y": "/set/x/y",
+		"${LX_EMPTY:-${LX_UNSET:-${LX_EMPTY:-deep}}}z": "deepz",
 	} {
 		if got := expandEnv(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
@@ -880,5 +884,59 @@ func TestBypassSiblingSpellings(t *testing.T) {
 		if got := stateCall(root, state, "Bash", map[string]any{"command": line}); slices.Contains(got, stateFilesReason) {
 			t.Errorf("%q: refused with the state files' reason", line)
 		}
+	}
+}
+
+// The spelling of the state directory every checked-in host file carries, with
+// a default inside a default, is judged by what the shell makes of it, on the
+// environments of both platforms: LOCALAPPDATA set, empty (which `:-` treats as
+// unset), or unset, with XDG_STATE_HOME or the home folder behind it.
+func TestTheCanonicalStateSpellingIsExpanded(t *testing.T) {
+	unset := func(name string) {
+		t.Setenv(name, "")
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, c := range map[string]struct {
+		local, xdg, home string // "-" leaves the variable unset
+		below            string // the state directory below the parent
+	}{
+		"Windows":            {"P", "-", "-", "loomux"},
+		"LOCALAPPDATA set":   {"P", "elsewhere", "elsewhere", "loomux"},
+		"XDG_STATE_HOME":     {"-", "P", "elsewhere", "loomux"},
+		"LOCALAPPDATA empty": {"", "P", "elsewhere", "loomux"},
+		"the home folder":    {"-", "-", "P", filepath.Join(".local", "state", "loomux")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parent := t.TempDir()
+			state := filepath.Join(parent, c.below)
+			if err := os.MkdirAll(state, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for env, value := range map[string]string{"LOCALAPPDATA": c.local, "XDG_STATE_HOME": c.xdg, "HOME": c.home} {
+				switch value {
+				case "-":
+					unset(env)
+				case "":
+					t.Setenv(env, "")
+				case "P":
+					t.Setenv(env, parent)
+				default:
+					t.Setenv(env, filepath.Join(parent, "elsewhere", env))
+				}
+			}
+			root := t.TempDir()
+			lines := map[string]string{}
+			for i, line := range []string{
+				`echo x > "` + hostfile.StateExpr + `/registry.toml"`,
+				`rm "` + hostfile.StateExpr + `/config.toml"`,
+				`echo x > ` + hostfile.StateExpr + `/ui.toml`,
+			} {
+				lines["Bash#"+string(rune('1'+i))] = line
+			}
+			stateLines(t, root, state, "", config.Policy{}, lines)
+			stateLines(t, root, state, "", config.Policy{Strict: true}, lines)
+		})
 	}
 }

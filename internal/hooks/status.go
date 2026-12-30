@@ -9,18 +9,24 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/xidus90/loomux/internal/config"
 	"github.com/xidus90/loomux/internal/detect"
+	"github.com/xidus90/loomux/internal/shellwords"
+	"github.com/xidus90/loomux/internal/swap"
 	"github.com/xidus90/loomux/internal/verify"
 )
 
 // installedEvents reads .claude/settings.json and answers with the loomux hook
-// events it installs, by the subcommand the command line names. An entry of
-// another tool is not looked at.
-func installedEvents(root string) map[string]bool {
+// events it installs, by the subcommand the command line names, each with the
+// command line that wires it. An entry of another tool is not looked at; when
+// several wire the same event, the first in the order of the settings' event
+// keys is the one that is kept.
+func installedEvents(root string) map[string]string {
 	settingsPath := filepath.Join(root, ".claude", "settings.json")
 	data, err := os.ReadFile(settingsPath)
 	if err != nil {
@@ -43,18 +49,58 @@ func installedEvents(root string) map[string]bool {
 	// so `hook stop` is not found inside `hook subagent-stop`. Compiled here
 	// and not at load: this runs once per report.
 	hookEvent := regexp.MustCompile(`\bhook\s+([a-z-]+)`)
-	installed := map[string]bool{}
-	for _, entries := range parsed.Hooks {
-		for _, entry := range entries {
+	installed := map[string]string{}
+	for _, key := range slices.Sorted(maps.Keys(parsed.Hooks)) {
+		for _, entry := range parsed.Hooks[key] {
 			for _, h := range entry.Hooks {
 				if match := hookEvent.FindStringSubmatch(h.Command); match != nil && strings.Contains(h.Command, "loomux") {
-					installed[match[1]] = true
+					if _, seen := installed[match[1]]; !seen {
+						installed[match[1]] = h.Command
+					}
 				}
 			}
 		}
 	}
 
 	return installed
+}
+
+// legacyProgram is how an entry from before the state directory was resolved
+// in the shell starts: ${LOCALAPPDATA} alone, empty away from Windows.
+const legacyProgram = "${LOCALAPPDATA}/loomux/"
+
+// entryBinary is the program a hook command runs and what keeps it from
+// running on this machine, "" when nothing does. The program is the first
+// word of the command: under the state expression it is the file setup places
+// there, the checkout copy for an entry under dev/, the canonical one
+// otherwise; in the old ${LOCALAPPDATA} form it is that file on Windows and
+// nothing anywhere else. Any other program -- `loomux` on the PATH, a path of
+// the project's own -- names no file to look at and gets "".
+func entryBinary(goos, root, command string) (path, problem string) {
+	word := shellwords.Program(command)
+	switch {
+	case strings.Contains(word, config.HostStateExpr):
+	case strings.HasPrefix(word, legacyProgram) && goos != "windows":
+		return word, "Windows-only and reaches nothing here"
+	case strings.HasPrefix(word, legacyProgram):
+	default:
+		return "", ""
+	}
+	path = swap.Binary(root, strings.Contains(word, "/loomux/dev/"))
+	return path, binaryProblem(goos, path)
+}
+
+// binaryProblem says why the hook shell could not run path, "" when it can.
+// Windows has no execute bit, so there the file only has to exist.
+func binaryProblem(goos, path string) string {
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return "missing"
+	}
+	if goos != "windows" && info.Mode().Perm()&0o111 == 0 {
+		return "not executable"
+	}
+	return ""
 }
 
 //coverage:exempt filepath.Abs fails only when os.Getwd does, which no test on the platforms this runs on can provoke
@@ -136,7 +182,11 @@ func Status(stdout io.Writer, stderr io.Writer, root string) int {
 		{"PreToolUse", "pre-tool-use"}, {"PostToolUse", "post-tool-use"}, {"SessionStart", "session-start"},
 		{"Stop", "stop"}, {"SubagentStart", "subagent-start"}, {"SubagentStop", "subagent-stop"},
 	} {
-		if installed[h.name] {
+		if command, ok := installed[h.name]; ok {
+			if path, problem := entryBinary(runtime.GOOS, root, command); problem != "" {
+				fmt.Fprintf(stdout, " [!!] %s: the entry calls %s, which is %s; run loomux init\n", h.event, path, problem)
+				continue
+			}
 			fmt.Fprintf(stdout, " [OK] %s: 'loomux hook %s' installed\n", h.event, h.name)
 		} else {
 			fmt.Fprintf(stdout, " [INFO] %s: 'loomux hook %s' not found in .claude/settings.json\n", h.event, h.name)

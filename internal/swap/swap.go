@@ -97,7 +97,7 @@ func freeSlot(dir string) (string, error) {
 		}
 	}
 	if free == "" {
-		return "", fmt.Errorf("all %d old-binary slots in %s are held; find the holders with: Get-Process loomux, then end the ones nothing needs any more and swap again", oldSlots, dir)
+		return "", fmt.Errorf("all %d old-binary slots in %s are held; find the processes running from them, end the ones nothing needs any more and swap again", oldSlots, dir)
 	}
 	return free, nil
 }

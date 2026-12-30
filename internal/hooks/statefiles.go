@@ -141,14 +141,34 @@ func stateSpellings(root, cwd, word string) []string {
 // and the name in %…%.
 var envReference = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`\$\(\s*\$(?i:env:)?(\w+)\s*\)|` +
-		`\$\{(?i:env:)?(\w+)(?:(:?[-=+])([^}]*)|[:#%/^,@!?][^}]*)?\}|` +
+		`\$\{(?i:env:)?(\w+)(?:(:?[-=+])([^{}]*)|[:#%/^,@!?][^{}]*)?\}|` +
 		`\$(?i:env:)?(\w+)|%(\w+)%`)
 })
 
+// maxNesting bounds the passes expandEnv makes; a value that names itself
+// (X='${X}') would otherwise never settle.
+const maxNesting = 8
+
 // expandEnv is p with each variable the environment holds replaced by its
 // value, a ${NAME:-default} that the environment does not serve by its
-// default; a plain variable it does not hold stays as written.
+// default; a plain variable it does not hold stays as written. A reference
+// takes no braces in its operand, so a default inside a default
+// (${A:-${B:-$HOME/x}}) is expanded from the inside out, one pass per level,
+// until the text no longer changes.
 func expandEnv(p string) string {
+	for range maxNesting {
+		next := expandEnvOnce(p)
+		if next == p {
+			break
+		}
+		p = next
+	}
+	return p
+}
+
+// expandEnvOnce is one pass of expandEnv over the references that hold no
+// other reference between their braces.
+func expandEnvOnce(p string) string {
 	return envReference().ReplaceAllStringFunc(p, func(ref string) string {
 		sub := envReference().FindStringSubmatch(ref)
 		value, ok := os.LookupEnv(cmp.Or(sub[1], sub[2], sub[5], sub[6]))

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xidus90/loomux/internal/brain/maintenance"
+	"github.com/xidus90/loomux/internal/config"
 	"github.com/xidus90/loomux/internal/hosts"
 	"github.com/xidus90/loomux/internal/selfupdate"
 	"github.com/xidus90/loomux/internal/setup/gitfiles"
@@ -53,8 +55,35 @@ func TestSelfUseChangesNothing(t *testing.T) {
 	}
 }
 
+// A post-merge hook of ours with the text of an earlier release calls the
+// binary where only Windows finds it; init plans the install again so the
+// hook is rewritten, and leaves the current text alone.
+func TestAStalePostMergeHookIsPlannedAgain(t *testing.T) {
+	stale := strings.Replace(maintenance.HookText(), hostfile.Canonical, `"${LOCALAPPDATA}/loomux/bin/loomux.exe"`, 1)
+	if stale == maintenance.HookText() {
+		t.Fatal("the stale text does not differ")
+	}
+	root := world(t, map[string]string{
+		"go.mod": goMod, ".git/": "",
+		".githooks/post-merge": stale,
+	})
+	writeFile(t, os.Getenv("LOCALAPPDATA"), "loomux/bin/loomux.exe", "binary")
+	// In git's own directory (Gather), and in .githooks once the plan sets
+	// core.hooksPath there.
+	for _, hooksPath := range []string{".githooks", ""} {
+		f := gather(t, root, hooksPath)
+		if f.MergeHook || !slices.Contains(actions(plan(t, f)), "merge-hook") {
+			t.Errorf("hooksPath %q: stale hook counts as there (MergeHook %v)", hooksPath, f.MergeHook)
+		}
+	}
+	writeFile(t, root, ".githooks/post-merge", maintenance.HookText())
+	if f := gather(t, root, ".githooks"); !f.MergeHook || slices.Contains(actions(plan(t, f)), "merge-hook") {
+		t.Errorf("current hook is planned again (MergeHook %v)", f.MergeHook)
+	}
+}
+
 func TestNoActionIsPlannedWhoseResultIsThere(t *testing.T) {
-	const ours = "#!/bin/sh\n# loomux post-merge hook -- records\n"
+	ours := maintenance.HookText()
 	root := world(t, map[string]string{
 		"go.mod": goMod, ".git/": "",
 		".loomux/state/graph/wiring.json": "{}",
@@ -88,21 +117,26 @@ func TestNoActionIsPlannedWhoseResultIsThere(t *testing.T) {
 	}
 }
 
-func TestBinaryPathNeedsLocalAppData(t *testing.T) {
+// The installed binary lies under the host state directory, which the
+// platform names even where LOCALAPPDATA is not set.
+func TestBinaryPathOfTheInstalledBinaryIsUnderTheHostStateDir(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", "")
-	if got := BinaryPath("root", hostfile.Canonical); got != "" {
-		t.Errorf("canonical = %q", got)
+	t.Setenv("XDG_STATE_HOME", "")
+	want := filepath.Join(config.HostStateDir(), "bin", "loomux.exe")
+	if got := BinaryPath("root", hostfile.Canonical); got != want || got == "" {
+		t.Errorf("canonical = %q, want %q", got, want)
 	}
-	if got := BinaryPath("root", hostfile.Checkout); got != "" {
-		t.Errorf("checkout = %q", got)
+	if got := BinaryPath("root", hostfile.Checkout); got == "" {
+		t.Error("the checkout copy has a path whatever the environment")
 	}
 }
 
 func TestBinaryPathOfTheCheckoutIsTheDevFolder(t *testing.T) {
-	local := t.TempDir()
-	t.Setenv("LOCALAPPDATA", local)
+	state := t.TempDir()
+	t.Setenv("LOCALAPPDATA", state)
+	t.Setenv("XDG_STATE_HOME", state)
 	root := filepath.Join(t.TempDir(), "loomux")
-	if got, want := BinaryPath(root, hostfile.Checkout), filepath.Join(local, "loomux", "dev", "loomux", "loomux.exe"); got != want {
+	if got, want := BinaryPath(root, hostfile.Checkout), filepath.Join(state, "loomux", "dev", "loomux", "loomux.exe"); got != want {
 		t.Errorf("checkout = %q, want %q", got, want)
 	}
 }
@@ -130,18 +164,22 @@ func TestAFreshRepositoryGetsEveryPart(t *testing.T) {
 	if got := actions(p); !slices.Equal(got, wantActions) {
 		t.Errorf("actions = %v, want %v", got, wantActions)
 	}
+	// The install action names the file where the platform puts it, not a
+	// Windows variable.
+	if want := "install loomux to " + BinaryPath(root, hostfile.Canonical); p.Actions[0].Describe != want {
+		t.Errorf("binary-install describes %q, want %q", p.Actions[0].Describe, want)
+	}
 	settings, _ := changeOf(p, ".claude/settings.json")
 	if n := strings.Count(settings.After, hostfile.Canonical[1:len(hostfile.Canonical)-1]); n != 6 {
 		t.Errorf("settings.json calls the canonical binary %d times, want 6:\n%s", n, settings.After)
 	}
 	mcp, _ := changeOf(p, ".mcp.json")
-	wantMCP := "{\n  \"mcpServers\": {\n    \"loomux\": {\n      \"command\": \"${LOCALAPPDATA}/loomux/bin/loomux.exe\",\n" +
-		"      \"args\": [\n        \"mcp\",\n        \"--channel\",\n        \"local\"\n      ]\n    }\n  }\n}\n"
+	wantMCP := "{\n  \"mcpServers\": {\n    \"loomux\": " + string(hostfile.EncodeJSON(ourServer(), "    ", "  ")) + "\n  }\n}\n"
 	if mcp.After != wantMCP || mcp.Exists {
 		t.Errorf(".mcp.json =\n%s", mcp.After)
 	}
 	hook, _ := changeOf(p, ".githooks/pre-commit")
-	if !strings.Contains(hook.After, `exec "${LOCALAPPDATA}/loomux/bin/loomux.exe" check precommit --arm`) {
+	if !strings.Contains(hook.After, `exec "`+hostfile.Canonical[1:len(hostfile.Canonical)-1]+`" check precommit --arm`) {
 		t.Errorf("pre-commit =\n%s", hook.After)
 	}
 	if len(p.Notes) != 0 {
@@ -495,6 +533,7 @@ const agyTrust = "antigravity: .agents/hooks.json loads only in a folder agy tru
 // skills under .agents/skills -- in a checkout too, where Claude's entries
 // call the checkout's binary.
 func TestAntigravityGetsItsEntriesAndSkills(t *testing.T) {
+	antigravityEntriesAreWindowsOnly(t)
 	root := world(t, map[string]string{".agents/skills/": "", ".claude/": "", ".git/": "", "go.mod": checkoutGoMod})
 	installBinary(t)
 	f := gather(t, root, "")
@@ -537,6 +576,7 @@ func TestAntigravityGetsItsEntriesAndSkills(t *testing.T) {
 // Antigravity's entries call the installed binary even in a checkout, so
 // they are planned only where it stands or binary-install runs.
 func TestAntigravityEntriesWaitForTheInstalledBinary(t *testing.T) {
+	antigravityEntriesAreWindowsOnly(t)
 	root := world(t, map[string]string{".agents/skills/": "", ".git/": "", "go.mod": checkoutGoMod})
 	f := gather(t, root, "")
 	c := DefaultChoice(f, Answers{})
@@ -570,6 +610,7 @@ func TestAntigravityEntriesWaitForTheInstalledBinary(t *testing.T) {
 // new. A development build has nothing to compare, and a binary-install in
 // the same run brings the newest release, at least a released init.
 func TestAntigravityEntriesWaitForAnInstalledBinaryAsNewAsInit(t *testing.T) {
+	antigravityEntriesAreWindowsOnly(t)
 	root := world(t, map[string]string{".agents/skills/": "", "go.mod": goMod})
 	const older = "antigravity: no entries; the installed loomux 2.11.1 is older than this init 2.13.0; run loomux upgrade"
 	const unnamed = "antigravity: no entries; the installed loomux names no version; run loomux upgrade"
@@ -629,7 +670,7 @@ func TestAntigravityEntriesWaitForAnInstalledBinaryAsNewAsInit(t *testing.T) {
 func TestASpacedLocalAppDataWritesNoAntigravityEntries(t *testing.T) {
 	root := world(t, map[string]string{".agents/hooks.json": "{not json"})
 	f := gather(t, root, "")
-	f.LocalAppDataSpaced = true
+	f.LocalAppDataSpaced, f.GOOS = true, "windows"
 	p, err := Build(f, DefaultChoice(f, Answers{}), reader(root))
 	if err != nil {
 		t.Fatal(err)
@@ -648,7 +689,8 @@ func TestASpacedLocalAppDataWritesNoAntigravityEntries(t *testing.T) {
 
 // A group of the project that runs our command already is named in the plan.
 func TestAnotherAntigravityGroupRunningOurCommandIsNamed(t *testing.T) {
-	pre := hostfile.Entries(hosts.HostAntigravity, hostfile.Canonical)[0].Command
+	antigravityEntriesAreWindowsOnly(t)
+	pre := hostfile.Entries(hosts.HostAntigravity, hostfile.Canonical, "windows")[0].Command
 	root := world(t, map[string]string{".agents/hooks.json": `{"mine":{"PreToolUse":[{"hooks":[{"type":"command","command":` +
 		strconv.Quote(pre) + `}]}]}}`})
 	p := plan(t, gather(t, root, ""))
@@ -1027,5 +1069,68 @@ func TestProjectReaderReportsAMissingFileAsAbsent(t *testing.T) {
 	}
 	if _, ok, err := read("a"); ok || err == nil {
 		t.Errorf("a directory is an error, not absent: %v %v", ok, err)
+	}
+}
+
+// A checked-in hook of ours that still calls ${LOCALAPPDATA} alone blocks
+// every commit away from Windows (exit 127); init moves its program path to
+// the state expression and leaves a hook of the project alone.
+func TestOurOwnLegacyGitHooksAreMigrated(t *testing.T) {
+	const legacyArm = "#!/bin/sh\n# loomux pre-commit hook: the check chain of .loomux/config.toml.\nexec \"${LOCALAPPDATA}/loomux/bin/loomux.exe\" check precommit --arm\n"
+	const legacyMsg = "#!/bin/sh\n# loomux commit-msg hook: the commit rules of [commit].\nexec \"${LOCALAPPDATA}/loomux/bin/loomux.exe\" check commit-msg \"$1\"\n"
+	const foreign = "#!/bin/sh\nexec \"${LOCALAPPDATA}/loomux/bin/loomux.exe\" check commit-msg \"$1\"\n"
+	root := world(t, map[string]string{"go.mod": goMod, ".git/": "", ".githooks/pre-commit": legacyArm, ".githooks/commit-msg": legacyMsg})
+	p := plan(t, gather(t, root, ".githooks"))
+	for name, text := range map[string]string{"pre-commit": legacyArm, "commit-msg": legacyMsg} {
+		ch, ok := changeOf(p, ".githooks/"+name)
+		if !ok || !ch.Exists || ch.Before != text || ch.After != gitfiles.Hooks(hostfile.Canonical)[name] {
+			t.Errorf("%s: %+v %v", name, ch, ok)
+		}
+		if hasNote(p, ".githooks/"+name+": kept") {
+			t.Errorf("%s named as kept: %v", name, p.Notes)
+		}
+	}
+	// The old three-line pre-commit hook is both renewed and migrated.
+	root = world(t, map[string]string{"go.mod": goMod, ".git/": "", ".githooks/pre-commit": oldPreCommit})
+	if ch, ok := changeOf(plan(t, gather(t, root, ".githooks")), ".githooks/pre-commit"); !ok || ch.After != gitfiles.Hooks(hostfile.Canonical)["pre-commit"] {
+		t.Errorf("the oldest form: %+v %v", ch, ok)
+	}
+	// Nothing without our marker line is rewritten.
+	root = world(t, map[string]string{"go.mod": goMod, ".git/": "", ".githooks/commit-msg": foreign})
+	p = plan(t, gather(t, root, ".githooks"))
+	if _, ok := changeOf(p, ".githooks/commit-msg"); ok || !hasNote(p, ".githooks/commit-msg: kept") {
+		t.Errorf("a foreign hook: %v %v", paths(p), p.Notes)
+	}
+}
+
+// agy runs its hooks through cmd.exe, so away from Windows init plans no
+// entries for it and says so once; the trust note and the advice to run
+// loomux upgrade lead nowhere there and are left out.
+func TestAntigravityIsSkippedAwayFromWindows(t *testing.T) {
+	root := world(t, map[string]string{".agents/skills/": "", ".git/": "", "go.mod": checkoutGoMod})
+	f := gather(t, root, "")
+	f.GOOS = "linux"
+	c := DefaultChoice(f, Answers{})
+	if !slices.Contains(c.Hosts, hosts.HostAntigravity) {
+		t.Fatalf("hosts = %v", c.Hosts)
+	}
+	p, err := Build(f, c, reader(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "antigravity: no entries; agy runs hooks through cmd.exe, which exists on Windows only"
+	if n := strings.Count(strings.Join(p.Notes, "\n"), want); n != 1 {
+		t.Errorf("%d notes of %q in %v", n, want, p.Notes)
+	}
+	if hasNote(p, agyTrust) || hasNote(p, "run loomux upgrade") || hasNote(p, "development build") {
+		t.Errorf("notes = %v", p.Notes)
+	}
+	if _, ok := changeOf(p, ".agents/hooks.json"); ok {
+		t.Errorf("entries planned for agy: %v", paths(p))
+	}
+	// The same project on Windows keeps its notes.
+	f.GOOS = "windows"
+	if p, err = Build(f, c, reader(root)); err != nil || !hasNote(p, agyTrust) || hasNote(p, want) {
+		t.Errorf("windows: %v, notes = %v", err, p.Notes)
 	}
 }

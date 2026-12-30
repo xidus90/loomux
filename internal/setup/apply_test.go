@@ -415,7 +415,7 @@ func TestTheDshHostFileIsWritten(t *testing.T) {
 			t.Fatalf("%s = %v, want one block with one handler", w.event, blocks)
 		}
 		h := blocks[0].Hooks[0]
-		command := `"${LOCALAPPDATA}/loomux/bin/loomux.exe" hook ` + w.hook + " --host dsh --root \"${CLAUDE_PROJECT_DIR}\""
+		command := hostfile.Canonical + ` hook ` + w.hook + " --host dsh --root \"${CLAUDE_PROJECT_DIR}\""
 		if w.event == "Stop" {
 			command += " --budget 270s"
 		}
@@ -452,7 +452,7 @@ func TestTheMergeHookNeedsTheInstalledBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.CanonicalThere || slices.Contains(actions(p), "merge-hook") ||
-		!hasNote(p, "merge-hook: skipped; the hook calls ${LOCALAPPDATA}/loomux/bin/loomux.exe, which is not installed; run loomux upgrade") {
+		!hasNote(p, "merge-hook: skipped; the hook calls "+BinaryPath(root, hostfile.Canonical)+", which is not installed; run loomux upgrade") {
 		t.Errorf("actions = %v, notes = %v", actions(p), p.Notes)
 	}
 	// Apply drops it too while the installed binary is missing, whatever
@@ -473,6 +473,7 @@ func TestTheMergeHookNeedsTheInstalledBinary(t *testing.T) {
 // Antigravity's the installed one; each hook file is written only while the
 // binary it calls stands.
 func TestEachHookFileIsJudgedByTheBinaryItCalls(t *testing.T) {
+	antigravityEntriesAreWindowsOnly(t)
 	root := world(t, map[string]string{".agents/skills/": "", ".claude/": "", "go.mod": checkoutGoMod})
 	// The plan needs the installed binary to plan Antigravity's file at all.
 	installBinary(t)

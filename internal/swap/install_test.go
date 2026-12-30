@@ -4,24 +4,23 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
-func TestDevDirIsTheCheckoutsFolderUnderLocalAppData(t *testing.T) {
-	local := t.TempDir()
-	t.Setenv("LOCALAPPDATA", local)
+func TestDevDirFollowsHostStateDir(t *testing.T) {
+	state := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Setenv("LOCALAPPDATA", state)
+	} else {
+		t.Setenv("LOCALAPPDATA", "")
+		t.Setenv("XDG_STATE_HOME", state)
+	}
 	root := filepath.Join(t.TempDir(), "compat-version-breadth")
-	want := filepath.Join(local, "loomux", "dev", "compat-version-breadth")
+	want := filepath.Join(state, "loomux", "dev", "compat-version-breadth")
 	if got := DevDir(root); got != want {
 		t.Fatalf("DevDir = %q; want %q", got, want)
-	}
-}
-
-func TestDevDirIsEmptyWithoutLocalAppData(t *testing.T) {
-	t.Setenv("LOCALAPPDATA", "")
-	if got := DevDir("."); got != "" {
-		t.Fatalf("DevDir = %q; want empty", got)
 	}
 }
 
@@ -47,6 +46,27 @@ func TestInstallCopiesAndKeepsTheSource(t *testing.T) {
 	}
 	if read(t, src) != "build" || read(t, filepath.Join(dir, "loomux.exe")) != "build" {
 		t.Fatal("the source must stay and the copy must be in place")
+	}
+}
+
+// The checkout's hooks run the copy, so it has to carry an executable bit
+// wherever the file system has one.
+func TestInstallLeavesAnExecutableCopy(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "loomux.exe")
+	write(t, src, "build")
+	dir := t.TempDir()
+	if err := Install(src, dir); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	info, err := os.Stat(filepath.Join(dir, "loomux.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&0o111 == 0 {
+		t.Errorf("the copy is %v, not executable", info.Mode())
 	}
 }
 
@@ -89,5 +109,18 @@ func TestInstallReportsACopyItCannotCreate(t *testing.T) {
 	dir := t.TempDir()
 	if err := Install(src, dir); err == nil || !strings.Contains(err.Error(), dir) {
 		t.Fatalf("err %v must name %s", err, dir)
+	}
+}
+
+func TestBinaryNamesTheCanonicalAndTheCheckoutCopy(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("LOCALAPPDATA", state)
+	t.Setenv("XDG_STATE_HOME", state)
+	root := filepath.Join(t.TempDir(), "demo")
+	if got, want := Binary(root, false), filepath.Join(state, "loomux", "bin", "loomux.exe"); got != want {
+		t.Fatalf("canonical = %q; want %q", got, want)
+	}
+	if got, want := Binary(root, true), filepath.Join(DevDir(root), "loomux.exe"); got != want {
+		t.Fatalf("checkout = %q; want %q", got, want)
 	}
 }

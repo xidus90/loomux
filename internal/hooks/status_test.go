@@ -5,11 +5,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/xidus90/loomux/internal/detect"
+	"github.com/xidus90/loomux/internal/setup/hostfile"
+	"github.com/xidus90/loomux/internal/swap"
 	"github.com/xidus90/loomux/internal/verify"
 )
 
@@ -270,11 +273,11 @@ func TestInstalledEventsEdgeCases(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(claudeDir, "settings.json"), []byte(allLoomuxJSON), 0o644)
 	installed = installedEvents(tmp)
 	for _, event := range []string{"pre-tool-use", "post-tool-use", "session-start", "stop", "subagent-stop"} {
-		if !installed[event] {
+		if installed[event] == "" {
 			t.Fatalf("%s not seen in %v", event, installed)
 		}
 	}
-	if installed["subagent-start"] {
+	if installed["subagent-start"] != "" {
 		t.Fatalf("subagent-start is not wired here, got %v", installed)
 	}
 
@@ -288,10 +291,10 @@ func TestInstalledEventsEdgeCases(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(claudeDir, "settings.json"), []byte(
 		`{"hooks":{"SubagentStop":[{"hooks":[{"command":"loomux hook subagent-stop --host claude"}]}]}}`), 0o644)
 	installed = installedEvents(tmp)
-	if !installed["subagent-stop"] {
+	if installed["subagent-stop"] == "" {
 		t.Fatalf("subagent-stop not seen in %v", installed)
 	}
-	if installed["stop"] {
+	if installed["stop"] != "" {
 		t.Fatalf("`hook stop` was found inside `hook subagent-stop`: %v", installed)
 	}
 }
@@ -374,6 +377,117 @@ func TestStatusReportsEveryInstalledHook(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("expected %q, got:\n%s", want, out)
 		}
+	}
+}
+
+// stateWithEntry points the host state directory at a fresh folder for the
+// test and writes a settings file whose only entry runs the canonical binary
+// there, the way a host file of this project spells it.
+func stateWithEntry(t *testing.T) (root, binary string) {
+	t.Helper()
+	state := t.TempDir()
+	t.Setenv("LOCALAPPDATA", state)
+	t.Setenv("XDG_STATE_HOME", state)
+	root = t.TempDir()
+	claudeDir := filepath.Join(root, ".claude")
+	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settings := `{"hooks":{"Stop":[{"hooks":[{"command":"\"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/bin/loomux.exe\" hook stop --host claude"}]}]}}`
+	if err := os.WriteFile(filepath.Join(claudeDir, "settings.json"), []byte(settings), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root, filepath.Join(state, "loomux", "bin", "loomux.exe")
+}
+
+func statusOutput(t *testing.T, root string) string {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	if code := Status(&stdout, &stderr, root); code != ExitOK {
+		t.Fatalf("code %d", code)
+	}
+	return stdout.String()
+}
+
+// An entry whose binary is not there is named with the path it would run, so
+// the person reading the report sees where to look.
+func TestStatusFlagsAnEntryWhoseBinaryIsMissing(t *testing.T) {
+	root, binary := stateWithEntry(t)
+	out := statusOutput(t, root)
+	want := " [!!] Stop: the entry calls " + binary + ", which is missing; run loomux init"
+	if !strings.Contains(out, want) {
+		t.Fatalf("expected %q in:\n%s", want, out)
+	}
+	if strings.Contains(out, " [OK] Stop") {
+		t.Fatalf("a missing binary is reported as installed:\n%s", out)
+	}
+}
+
+func TestStatusAcceptsAnEntryWhoseBinaryIsThere(t *testing.T) {
+	root, binary := stateWithEntry(t)
+	if err := os.MkdirAll(filepath.Dir(binary), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binary, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := statusOutput(t, root)
+	if !strings.Contains(out, " [OK] Stop: 'loomux hook stop' installed") || strings.Contains(out, "[!!]") {
+		t.Fatalf("expected a clean Stop line in:\n%s", out)
+	}
+}
+
+// A copy without the execute bit is a hook that dies with 126; only a
+// platform with modes can show it.
+func TestStatusFlagsAnEntryWhoseBinaryIsNotExecutable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	root, binary := stateWithEntry(t)
+	if err := os.MkdirAll(filepath.Dir(binary), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binary, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := statusOutput(t, root)
+	want := " [!!] Stop: the entry calls " + binary + ", which is not executable; run loomux init"
+	if !strings.Contains(out, want) {
+		t.Fatalf("expected %q in:\n%s", want, out)
+	}
+}
+
+// A checkout entry is judged by the copy under dev/<folder>, not the
+// canonical one.
+func TestStatusResolvesTheCheckoutCopyForADevEntry(t *testing.T) {
+	root, canonical := stateWithEntry(t)
+	settings := `{"hooks":{"Stop":[{"hooks":[{"command":"\"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/dev/$(basename \"${CLAUDE_PROJECT_DIR}\")/loomux.exe\" hook stop"}]}]}}`
+	if err := os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte(settings), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(filepath.Dir(filepath.Dir(canonical)), "dev", filepath.Base(root), "loomux.exe")
+	if out := statusOutput(t, root); !strings.Contains(out, "the entry calls "+want+", which is missing") {
+		t.Fatalf("expected the checkout copy %q in:\n%s", want, out)
+	}
+}
+
+func TestBinaryProblem(t *testing.T) {
+	dir := t.TempDir()
+	if got := binaryProblem("linux", dir); got != "missing" {
+		t.Fatalf("a directory is no binary, got %q", got)
+	}
+	if got := binaryProblem("linux", filepath.Join(dir, "gone")); got != "missing" {
+		t.Fatalf("got %q", got)
+	}
+	plain := filepath.Join(dir, "plain")
+	if err := os.WriteFile(plain, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := binaryProblem("linux", plain); got != "not executable" {
+		t.Fatalf("got %q", got)
+	}
+	if got := binaryProblem("windows", plain); got != "" {
+		t.Fatalf("Windows has no execute bit, got %q", got)
 	}
 }
 
@@ -491,5 +605,67 @@ func TestRenderLaneTools(t *testing.T) {
 	renderLaneTools(&red, []string{"shellcheck"})
 	if !strings.Contains(red.String(), "shellcheck") || !strings.Contains(red.String(), "[WARN]") {
 		t.Errorf("a missing tool is named and marked: %q", red.String())
+	}
+}
+
+// An entry is judged by the program it runs: the state expression is
+// resolved to the file setup places; ${LOCALAPPDATA} alone reaches nothing
+// away from Windows, whatever sits under the state directory; any other
+// program names no file.
+func TestEntryBinaryJudgesTheProgramPathNotTheSubstring(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("LOCALAPPDATA", state)
+	t.Setenv("XDG_STATE_HOME", state)
+	root := t.TempDir()
+	canonical := filepath.Join(state, "loomux", "bin", "loomux.exe")
+	if err := os.MkdirAll(filepath.Dir(canonical), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(canonical, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const args = " hook stop --host claude"
+	legacy := `"${LOCALAPPDATA}/loomux/bin/loomux.exe"` + args
+	for name, c := range map[string]struct {
+		goos, command, path, problem string
+	}{
+		"canonical":            {runtime.GOOS, hostfile.Canonical + args, canonical, ""},
+		"canonical, Windows":   {"windows", hostfile.Canonical + args, canonical, ""},
+		"checkout":             {runtime.GOOS, hostfile.Checkout + args, swap.Binary(root, true), "missing"},
+		"old form, Linux":      {"linux", legacy, "${LOCALAPPDATA}/loomux/bin/loomux.exe", "Windows-only and reaches nothing here"},
+		"old form, Windows":    {"windows", legacy, canonical, ""},
+		"old checkout form":    {"linux", `"${LOCALAPPDATA}/loomux/dev/x/loomux.exe"` + args, "${LOCALAPPDATA}/loomux/dev/x/loomux.exe", "Windows-only and reaches nothing here"},
+		"on the PATH":          {"linux", "loomux" + args, "", ""},
+		"another path":         {"linux", `"/opt/loomux/loomux.exe"` + args, "", ""},
+		"a word mentioning it": {"linux", `echo "${LOCALAPPDATA:-x}/loomux/bin/loomux.exe"`, "", ""},
+		"no command":           {"linux", "", "", ""},
+	} {
+		path, problem := entryBinary(c.goos, root, c.command)
+		if path != c.path || problem != c.problem {
+			t.Errorf("%s: (%q, %q), want (%q, %q)", name, path, problem, c.path, c.problem)
+		}
+	}
+}
+
+// doctor says [!!] for an entry still in the old form off Windows, even when
+// the binary sits where the new form looks.
+func TestStatusFlagsAnEntryInTheOldFormOffWindows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the old form works on Windows")
+	}
+	root, binary := stateWithEntry(t)
+	if err := os.MkdirAll(filepath.Dir(binary), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binary, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settings := `{"hooks":{"Stop":[{"hooks":[{"command":"\"${LOCALAPPDATA}/loomux/bin/loomux.exe\" hook stop --host claude"}]}]}}`
+	if err := os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte(settings), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := " [!!] Stop: the entry calls ${LOCALAPPDATA}/loomux/bin/loomux.exe, which is Windows-only and reaches nothing here; run loomux init"
+	if out := statusOutput(t, root); !strings.Contains(out, want) || strings.Contains(out, " [OK] Stop") {
+		t.Fatalf("expected %q in:\n%s", want, out)
 	}
 }

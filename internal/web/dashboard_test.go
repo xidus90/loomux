@@ -539,7 +539,7 @@ func TestTheProjectsTileSaysWhetherTheHookEntriesStand(t *testing.T) {
 	hooked := makeProject(t, "hooked", "[modules]\n")
 	failed := makeProject(t, "failed", "[modules]\n")
 	remember(t, d.stateDir, bare, hooked, failed)
-	merged, err := hostfile.Merge(hosts.HostClaude, nil, hostfile.Entries(hosts.HostClaude, hostfile.Canonical))
+	merged, err := hostfile.Merge(hosts.HostClaude, nil, hostfile.Entries(hosts.HostClaude, hostfile.Canonical, "windows"))
 	if err != nil {
 		t.Fatal(err)
 	}

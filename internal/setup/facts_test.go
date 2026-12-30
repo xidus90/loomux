@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xidus90/loomux/internal/brain/maintenance"
 	"github.com/xidus90/loomux/internal/detect"
 	"github.com/xidus90/loomux/internal/hosts"
 	"github.com/xidus90/loomux/internal/setup/hostfile"
@@ -253,7 +254,7 @@ func TestATildeInCoreHooksPathIsTheHome(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	run(t, root, "init", "-q")
 	run(t, root, "config", "core.hooksPath", "~/.githooks")
-	writeFile(t, home, ".githooks/post-merge", "#!/bin/sh\n# loomux post-merge hook\n")
+	writeFile(t, home, ".githooks/post-merge", maintenance.HookText())
 	f, err := Gather(root, home, tested, realGit)
 	if err != nil {
 		t.Fatal(err)

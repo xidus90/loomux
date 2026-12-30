@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"runtime"
 	"strings"
 
 	"github.com/xidus90/loomux/internal/brain/maintenance"
@@ -146,7 +147,7 @@ func hooksStand(f setup.Facts) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		merged, err := hostfile.Merge(host, before, hostfile.Entries(host, f.Binary))
+		merged, err := hostfile.Merge(host, before, hostfile.Entries(host, f.Binary, runtime.GOOS))
 		if err != nil {
 			return false, err
 		}

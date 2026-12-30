@@ -17,10 +17,34 @@ type mcpServer struct {
 	Args    []string `json:"args"`
 }
 
-// ourServer calls the binary at the path the host entries call, so both
-// reach the same file.
+// mcpAlias is a git alias that runs the installed binary, resolving the
+// state directory the way the host entries do (hostfile.StateExpr).
+// Claude Code starts an MCP server without a shell and does not nest ${...}
+// (measured with 2.1.332), so the lookup runs in git's sh, and the alias
+// holds no `${` for Claude Code to expand first.
+//
+// git runs a `!` alias at the top of the work tree and hands it where it came
+// from in GIT_PREFIX, so the function steps back into that directory (the
+// server finds its project from there) and drops git's own variables before
+// the binary, and what it starts, inherits them. exec hands the server's
+// stdin and stdout over unchanged, and "$@" its arguments.
+const mcpAlias = `alias.loomux-run=!f(){ cd "./$GIT_PREFIX" || exit; unset GIT_DIR GIT_PREFIX GIT_CONFIG_PARAMETERS; d=$LOCALAPPDATA; [ -n "$d" ] || d=$XDG_STATE_HOME; [ -n "$d" ] || d=$HOME/.local/state; exec "$d/loomux/bin/loomux.exe" "$@"; }; f`
+
+// oldMCPCommand is the command earlier versions wrote, a path only Windows
+// resolves.
+const oldMCPCommand = "${LOCALAPPDATA}/loomux/bin/loomux.exe"
+
+// ourServer reaches the binary the host entries call through git, the one
+// program a checked-in file can count on to bring a shell on every platform;
+// where git is missing the server does not start, and nothing else blocks.
 func ourServer() mcpServer {
-	return mcpServer{Command: "${LOCALAPPDATA}/loomux/bin/loomux.exe", Args: []string{"mcp", "--channel", "local"}}
+	return mcpServer{Command: "git", Args: []string{"-c", mcpAlias, "loomux-run", "mcp", "--channel", "local"}}
+}
+
+// isOldServer says whether raw is the server entry earlier versions wrote.
+func isOldServer(raw json.RawMessage) bool {
+	var s mcpServer
+	return json.Unmarshal(raw, &s) == nil && s.Command == oldMCPCommand
 }
 
 // member is one key of a JSON object with its value as written.
@@ -53,14 +77,22 @@ func withMCPServer(existing []byte) ([]byte, error) {
 		}
 		at = i
 	}
-	for _, s := range servers {
-		if s.key == "loomux" {
-			return existing, nil
-		}
-	}
 	// A struct of strings always encodes.
 	ours := hostfile.EncodeJSON(ourServer(), "", "")
-	servers = append(servers, member{"loomux", ours})
+	found := false
+	for i, s := range servers {
+		if s.key != "loomux" {
+			continue
+		}
+		if !isOldServer(s.raw) {
+			return existing, nil
+		}
+		servers[i].raw = ours
+		found = true
+	}
+	if !found {
+		servers = append(servers, member{"loomux", ours})
+	}
 	block := object(servers)
 	if at < 0 {
 		top = append(top, member{"mcpServers", block})

@@ -16,7 +16,7 @@ const claudeRoot = `--root "${CLAUDE_PROJECT_DIR}"`
 // none.
 func TestThePreToolMatcherCoversEveryAnsweringGraphTool(t *testing.T) {
 	matcher := ""
-	for _, e := range Entries(hosts.HostClaude, "loomux") {
+	for _, e := range Entries(hosts.HostClaude, "loomux", "windows") {
 		if e.Event == "PreToolUse" {
 			matcher = "|" + e.Matcher + "|"
 		}
@@ -57,7 +57,7 @@ func TestEntriesMatchTheTable(t *testing.T) {
 		{Event: "SubagentStart", Command: b + " hook subagent-start --host claude " + claudeRoot, Timeout: 30},
 		{Event: "SubagentStop", Command: b + " hook subagent-stop --host claude " + claudeRoot, Timeout: 30},
 	}
-	if got := Entries(hosts.HostClaude, b); !reflect.DeepEqual(got, want) {
+	if got := Entries(hosts.HostClaude, b, "windows"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Entries(claude) =\n%v\nwant\n%v", got, want)
 	}
 }
@@ -79,7 +79,7 @@ func TestAntigravityEntriesCallTheInstalledBinaryThroughCmd(t *testing.T) {
 		{Event: "Stop", Command: "%LOCALAPPDATA%/loomux/bin/loomux.exe hook stop --host antigravity --root .. --budget 270s", Timeout: 300, Flat: true},
 	}
 	for _, binary := range []string{Canonical, Checkout} {
-		got := Entries(hosts.HostAntigravity, binary)
+		got := Entries(hosts.HostAntigravity, binary, "windows")
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("Entries(antigravity, %s) =\n%v\nwant\n%v", binary, got, want)
 		}
@@ -88,6 +88,22 @@ func TestAntigravityEntriesCallTheInstalledBinaryThroughCmd(t *testing.T) {
 				t.Errorf("%q is not recognised as ours", e.Command)
 			}
 		}
+	}
+}
+
+// agy runs its hooks through cmd.exe, so there is nothing for it to run
+// where cmd.exe is not.
+func TestEntriesLeaveAntigravityOutOffWindows(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin"} {
+		if got := Entries(hosts.HostAntigravity, Canonical, goos); got != nil {
+			t.Errorf("Entries(antigravity, %s) = %v, want nil", goos, got)
+		}
+	}
+	if got := Entries(hosts.HostAntigravity, Canonical, "windows"); len(got) != 4 {
+		t.Errorf("Entries(antigravity, windows) = %v, want 4 entries", got)
+	}
+	if got := Entries(hosts.HostClaude, Canonical, "linux"); len(got) != 6 {
+		t.Errorf("Entries(claude, linux) = %v, want 6 entries", got)
 	}
 }
 
@@ -110,7 +126,7 @@ func TestEntriesDsh(t *testing.T) {
 			{Event: "SubagentStop", Command: hook("subagent-stop"), Timeout: 30},
 			{Event: "FileChanged", Matcher: "_identities.tsv|.loomux/no-verify", Command: hook("file-changed"), Timeout: 10},
 		}
-		got := Entries(hosts.HostDsh, b)
+		got := Entries(hosts.HostDsh, b, "linux")
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("Entries(dsh, %s) =\n%v\nwant\n%v", b, got, want)
 		}
@@ -130,7 +146,7 @@ func TestPathDsh(t *testing.T) {
 }
 
 func TestAHostWithoutAHookFileGetsNothing(t *testing.T) {
-	if got := Entries(hosts.HostCodex, Canonical); got != nil {
+	if got := Entries(hosts.HostCodex, Canonical, "windows"); got != nil {
 		t.Fatalf("Entries(codex) = %v, want nil", got)
 	}
 	if got := Path(hosts.HostCodex); got != "" {

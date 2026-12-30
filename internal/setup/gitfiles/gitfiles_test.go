@@ -12,8 +12,8 @@ import (
 // The two binary paths a host project's hooks may call, quoted as the
 // installer hands them over.
 const (
-	canonical = `"${LOCALAPPDATA}/loomux/bin/loomux.exe"`
-	checkout  = `"${LOCALAPPDATA}/loomux/dev/$(basename "${CLAUDE_PROJECT_DIR}")/loomux.exe"`
+	canonical = `"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/bin/loomux.exe"`
+	checkout  = `"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/dev/$(basename "${CLAUDE_PROJECT_DIR}")/loomux.exe"`
 )
 
 // The copies above test what the installer really hands over only while they
@@ -252,6 +252,39 @@ func TestWithGitignoreAppendsOnlyWhatIsMissing(t *testing.T) {
 		got, changed := WithGitignore(c.in)
 		if got != c.want || changed != c.changed {
 			t.Errorf("%s: WithGitignore(%q) = %q, %v; want %q, %v", c.name, c.in, got, changed, c.want, c.changed)
+		}
+	}
+}
+
+// A hook of ours that still calls ${LOCALAPPDATA} alone reaches nothing away
+// from Windows and blocks every commit there; only that prefix moves, and
+// only in a hook that carries its own marker line.
+func TestMigrateMovesTheLegacyStatePrefixOfOurOwnHooks(t *testing.T) {
+	const legacyArm = "#!/bin/sh\n# loomux pre-commit hook: the check chain of .loomux/config.toml.\nexec \"${LOCALAPPDATA}/loomux/bin/loomux.exe\" check precommit --arm\n"
+	const legacyMsg = "#!/bin/sh\n# loomux commit-msg hook: the commit rules of [commit].\nexec \"${LOCALAPPDATA}/loomux/bin/loomux.exe\" check commit-msg \"$1\"\n"
+	got, ok := Migrate("pre-commit", legacyArm)
+	if !ok || got != Hooks(canonical)["pre-commit"] {
+		t.Fatalf("pre-commit: %v %q", ok, got)
+	}
+	got, ok = Migrate("commit-msg", legacyMsg)
+	if !ok || got != Hooks(canonical)["commit-msg"] {
+		t.Fatalf("commit-msg: %v %q", ok, got)
+	}
+	// A line a human added and the line ending stay.
+	got, ok = Migrate("pre-commit", strings.ReplaceAll(legacyArm+"echo done\n", "\n", "\r\n"))
+	if !ok || !strings.Contains(got, "echo done\r\n") || strings.Contains(got, "${LOCALAPPDATA}/") {
+		t.Fatalf("CRLF with a line added: %v %q", ok, got)
+	}
+	for name, c := range map[string]struct{ hook, text string }{
+		"the new form":          {"pre-commit", Hooks(canonical)["pre-commit"]},
+		"another marker":        {"commit-msg", legacyArm},
+		"no marker":             {"pre-commit", strings.Replace(legacyArm, "# loomux pre-commit hook:", "# our gate:", 1)},
+		"a call of the project": {"pre-commit", "#!/bin/sh\n# loomux pre-commit hook: x\nexec \"${LOCALAPPDATA}/other/bin/tool\" run\n"},
+		"the pre-push hook":     {"pre-push", Hooks(canonical)["pre-push"]},
+		"empty":                 {"pre-commit", ""},
+	} {
+		if got, ok := Migrate(c.hook, c.text); ok || got != c.text {
+			t.Errorf("%s: %v %q", name, ok, got)
 		}
 	}
 }

@@ -74,3 +74,15 @@ func Split(s string) ([]string, error) {
 	}
 	return tokens, nil
 }
+
+// Program is the first word of a command line with every backslash turned
+// into a slash, or "" when the line has no words or does not parse.
+// Backslashes are doubled before the split so a Windows path survives it
+// instead of being read as escapes.
+func Program(command string) string {
+	words, err := Split(strings.ReplaceAll(command, `\`, `\\`))
+	if err != nil || len(words) == 0 {
+		return ""
+	}
+	return strings.ReplaceAll(words[0], `\`, "/")
+}

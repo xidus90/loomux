@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/xidus90/loomux/internal/config"
 	"github.com/xidus90/loomux/internal/dev/benchhooks"
 )
 
@@ -111,6 +112,24 @@ var envRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 // its quotes: unlike a shell, a ${NAME} inside single quotes is expanded too.
 func expand(command, root string, lookup func(string) (string, bool)) (string, error) {
 	var missing string
+	// The two spellings the entries carry for the file they run are resolved
+	// first, as the shell would: the checkout's folder name, and the state
+	// directory by the order config.HostStateExpr names.
+	command = strings.ReplaceAll(command, `$(basename "${CLAUDE_PROJECT_DIR}")`, filepath.Base(root))
+	if strings.Contains(command, config.HostStateExpr) {
+		state, _ := lookup("LOCALAPPDATA")
+		if state == "" {
+			state, _ = lookup("XDG_STATE_HOME")
+		}
+		if state == "" {
+			home, ok := lookup("HOME")
+			if !ok {
+				missing = "${HOME}"
+			}
+			state = home + "/.local/state"
+		}
+		command = strings.ReplaceAll(command, config.HostStateExpr, state+"/loomux")
+	}
 	out := envRef.ReplaceAllStringFunc(command, func(ref string) string {
 		name := ref[2 : len(ref)-1]
 		if name == "CLAUDE_PROJECT_DIR" {

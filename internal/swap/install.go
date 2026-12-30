@@ -5,22 +5,33 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/xidus90/loomux/internal/config"
 )
 
-// create is os.Create, as a variable so that a test can refuse the copy the
+// create makes the file the copy is written to, executable where the file
+// system has the bit. It is a variable so that a test can refuse the copy the
 // way a Low-integrity process is refused outside its folder.
-var create = os.Create
+var create = func(name string) (*os.File, error) {
+	return os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o755)
+}
+
+// Binary is the file a host entry runs: the checkout's copy under DevDir, or
+// the installed one under the host state directory. It lives here, and not in
+// setup, so that the per-edit path can name the file without the installer.
+func Binary(root string, checkout bool) string {
+	if checkout {
+		return filepath.Join(DevDir(root), "loomux.exe")
+	}
+	return filepath.Join(config.HostStateDir(), "bin", "loomux.exe")
+}
 
 // DevDir is where the hooks of the checkout at root find its pilot binary:
-// one folder per checkout under LOCALAPPDATA, named after the checkout's
-// folder. "" when LOCALAPPDATA is not set.
+// one folder per checkout under the host state directory, named after the
+// checkout's folder.
 func DevDir(root string) string {
-	local := os.Getenv("LOCALAPPDATA")
-	if local == "" {
-		return ""
-	}
 	abs, _ := filepath.Abs(root)
-	return filepath.Join(local, "loomux", "dev", filepath.Base(abs))
+	return filepath.Join(config.HostStateDir(), "dev", filepath.Base(abs))
 }
 
 // Install copies src into dir as a new file and swaps it in there. A copy and

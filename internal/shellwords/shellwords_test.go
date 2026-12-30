@@ -55,3 +55,18 @@ func TestSplitRefusesAnOpenQuote(t *testing.T) {
 		}
 	}
 }
+
+func TestProgramIsTheFirstWordWithSlashes(t *testing.T) {
+	for in, want := range map[string]string{
+		`"C:\Program Files\loomux\loomux.exe" hook stop`: "C:/Program Files/loomux/loomux.exe",
+		`"${A:-x}/loomux.exe" hook`:                      "${A:-x}/loomux.exe",
+		`"${A}/$(basename "${B}")/loomux.exe" hook stop`: "${A}/$(basename ${B})/loomux.exe",
+		`loomux hook stop`:                               "loomux",
+		`a "b`:                                           "",
+		``:                                               "",
+	} {
+		if got := Program(in); got != want {
+			t.Errorf("Program(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

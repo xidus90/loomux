@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -23,7 +24,11 @@ import (
 func world(t *testing.T, files map[string]string) string {
 	t.Helper()
 	t.Setenv("LOOMUX_STATE_DIR", t.TempDir())
-	t.Setenv("LOCALAPPDATA", localAppData(t))
+	local := localAppData(t)
+	t.Setenv("LOCALAPPDATA", local)
+	// Off Windows the state directory comes from XDG_STATE_HOME; the same
+	// place keeps os.Getenv("LOCALAPPDATA") the state base on both.
+	t.Setenv("XDG_STATE_HOME", local)
 	all := func(string) (string, error) { return "found", nil }
 	old := lookPath
 	lookPath = all
@@ -238,3 +243,12 @@ func hasNote(p Plan, part string) bool {
 
 const goMod = "module example.com/demo\n\ngo 1.26\n"
 const checkoutGoMod = "module github.com/xidus90/loomux\n\ngo 1.26.0\n"
+
+// antigravityEntriesAreWindowsOnly skips a test that needs Antigravity's
+// hook entries: hostfile.Entries gives none off Windows.
+func antigravityEntriesAreWindowsOnly(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("Antigravity's hook entries are written on Windows only: agy runs them through cmd.exe")
+	}
+}

@@ -16,7 +16,7 @@ import (
 func TestEveryWritingToolIsInThePreAndPostToolUseMatchers(t *testing.T) {
 	matched := map[string][]string{}
 	for _, host := range []hosts.Host{hosts.HostClaude, hosts.HostAntigravity, hosts.HostDsh} {
-		for _, entry := range hostfile.Entries(host, hostfile.Checkout) {
+		for _, entry := range hostfile.Entries(host, hostfile.Checkout, "windows") {
 			matched[entry.Event] = append(matched[entry.Event], strings.Split(entry.Matcher, "|")...)
 		}
 	}
