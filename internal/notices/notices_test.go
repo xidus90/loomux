@@ -1,9 +1,10 @@
-package notices
+package notices_test
 
 import (
 	"testing"
 
 	devnotices "github.com/xidus90/loomux/internal/dev/notices"
+	"github.com/xidus90/loomux/internal/notices"
 )
 
 // TestTheNoticeIsCurrent fails when a dependency, a grammar or the Zipf
@@ -13,7 +14,7 @@ func TestTheNoticeIsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if Text() != want {
+	if notices.Text() != want {
 		t.Fatal("internal/notices/NOTICE.md is stale; run loomux dev notices")
 	}
 }

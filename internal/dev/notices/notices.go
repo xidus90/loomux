@@ -22,18 +22,19 @@ import (
 	"sync"
 
 	"github.com/xidus90/loomux/internal/brain/model"
+	"github.com/xidus90/loomux/internal/release"
 )
 
-// Runner runs the go command in dir.
-type Runner func(dir string, args ...string) ([]byte, error)
+// Runner runs the go command in dir with env added to its environment.
+type Runner func(dir string, env []string, args ...string) ([]byte, error)
 
 // GoCommand runs the real go command. It resolves the graph without cgo, as
 // the release builds the binary, and keeps what go said in its error: an
 // exit status alone does not tell a missing go.mod from a broken one.
-func GoCommand(dir string, args ...string) ([]byte, error) {
+func GoCommand(dir string, env []string, args ...string) ([]byte, error) {
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	cmd.Env = append(append(os.Environ(), "CGO_ENABLED=0"), env...)
 	out, err := cmd.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
@@ -85,47 +86,52 @@ type grammar struct {
 	Copyleft         bool     `json:"copyleft"`
 }
 
-// Render is NOTICE.md for the binary built from root.
+// Render is NOTICE.md for the binary built from root: the union of what every
+// release target links, so that the file reads the same on every machine that
+// writes it. A grammar several targets link is named once.
 func Render(root string, run Runner) (string, error) {
-	out, err := run(root, "list", "-deps", "-json", "./cmd/loomux")
-	if err != nil {
-		return "", fmt.Errorf("go list: %w", err)
-	}
 	modules := map[string]pkg{}
 	var grammars []string
 	standard := false
-	for decoder := json.NewDecoder(bytes.NewReader(out)); ; {
-		var p pkg
-		if err := decoder.Decode(&p); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
+	for _, target := range release.Targets {
+		env := []string{"GOOS=" + target.OS, "GOARCH=" + target.Arch}
+		out, err := run(root, env, "list", "-deps", "-json", "./cmd/loomux")
+		if err != nil {
 			return "", fmt.Errorf("go list: %w", err)
 		}
-		switch {
-		case p.Standard:
-			standard = true
-		case p.Module == nil || p.Module.Main:
-		default:
-			// The registry package carries the scanners of every grammar, the
-			// copyleft ones among them unless built with
-			// gotreesitter_no_copyleft, and the audit has no entry for it.
-			if p.ImportPath == gotreesitter+"/grammars" {
-				return "", fmt.Errorf("%s links every grammar in gotreesitter's registry, copyleft ones included; import %s/grammars/<name> instead",
-					p.ImportPath, gotreesitter)
+		for decoder := json.NewDecoder(bytes.NewReader(out)); ; {
+			var p pkg
+			if err := decoder.Decode(&p); errors.Is(err, io.EOF) {
+				break
+			} else if err != nil {
+				return "", fmt.Errorf("go list: %w", err)
 			}
-			modules[p.Module.Path] = p
-			// A grammar is its own package directly under grammars/; the
-			// runtime, the blobs and the internal scanners are not grammars.
-			if name, ok := strings.CutPrefix(p.ImportPath, gotreesitter+"/grammars/"); ok && !strings.Contains(name, "/") &&
-				name != "runtime" && name != "grammar_blobs" {
-				grammars = append(grammars, name)
+			switch {
+			case p.Standard:
+				standard = true
+			case p.Module == nil || p.Module.Main:
+			default:
+				// The registry package carries the scanners of every grammar, the
+				// copyleft ones among them unless built with
+				// gotreesitter_no_copyleft, and the audit has no entry for it.
+				if p.ImportPath == gotreesitter+"/grammars" {
+					return "", fmt.Errorf("%s links every grammar in gotreesitter's registry, copyleft ones included; import %s/grammars/<name> instead",
+						p.ImportPath, gotreesitter)
+				}
+				modules[p.Module.Path] = p
+				// A grammar is its own package directly under grammars/; the
+				// runtime, the blobs and the internal scanners are not grammars.
+				if name, ok := strings.CutPrefix(p.ImportPath, gotreesitter+"/grammars/"); ok && !strings.Contains(name, "/") &&
+					name != "runtime" && name != "grammar_blobs" {
+					grammars = append(grammars, name)
+				}
 			}
 		}
 	}
 	var b strings.Builder
 	b.WriteString("# Third-party notices\n\nThe loomux binary links the third-party software and data below. `loomux dev notices` writes this file; do not edit it.\n")
 	if standard {
-		goroot, err := run(root, "env", "GOROOT")
+		goroot, err := run(root, nil, "env", "GOROOT")
 		if err != nil {
 			return "", fmt.Errorf("go env: %w", err)
 		}
@@ -199,7 +205,7 @@ func grammarSections(b *strings.Builder, dir string, names []string) error {
 	if err := json.Unmarshal(data, &audit); err != nil {
 		return fmt.Errorf("grammars.json: %w", err)
 	}
-	slices.Sort(names)
+	names = slices.Compact(slices.Sorted(slices.Values(names)))
 	for _, name := range names {
 		i := slices.IndexFunc(audit.Entries, func(g grammar) bool { return g.Name == name })
 		if i < 0 {
