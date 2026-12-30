@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -134,12 +135,18 @@ func TestRetypeStopsAtAPageItCannotRead(t *testing.T) {
 func TestRetypeStopsAtAPageItCannotWrite(t *testing.T) {
 	root := t.TempDir()
 	page := writeBytes(t, filepath.Join(root, "a.md"), []byte(retypePage))
-	// Read-only on Windows means readable and not replaceable: the page
-	// parses, and the swap over it is refused.
-	if err := os.Chmod(page, 0o444); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS == "windows" {
+		// Read-only on Windows means readable and not replaceable: the page
+		// parses, and the swap over it is refused.
+		if err := os.Chmod(page, 0o444); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(page, 0o644) })
+	} else {
+		// On POSIX the directory decides replacing: a page in a directory
+		// that cannot be written parses, and the swap over it is refused.
+		testlock.LockLink(t, page)
 	}
-	t.Cleanup(func() { _ = os.Chmod(page, 0o644) })
 	if got, err := Retype(root, "Design Decision", "Decision"); err == nil || len(got) != 0 {
 		t.Fatalf("changed %v, err %v", got, err)
 	}

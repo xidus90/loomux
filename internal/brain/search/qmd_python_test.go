@@ -76,6 +76,7 @@ func TestDefaultRunner_ALauncherRefusalKeepsItsWords(t *testing.T) {
 }
 
 func TestDefaultRunner_AShimIsBypassedNotHandedToCmd(t *testing.T) {
+	batchShimsAreWindowsOnly(t)
 	dir := t.TempDir()
 	shim := `"%_prog%"  "%dp0%\node_modules\qmd\bin\qmd.js" %*`
 	if err := os.WriteFile(filepath.Join(dir, "qmd.cmd"), []byte(shim), 0o644); err != nil {

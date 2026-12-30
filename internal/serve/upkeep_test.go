@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -264,12 +266,21 @@ func TestTheTrailerReportsWhatItCannotRead(t *testing.T) {
 }
 
 func TestAnUnreadableCaseOutsideEverySeenAreaIsNotNamed(t *testing.T) {
-	seen := map[string]config.Area{"project/open": {Scope: "project/open", Path: `C:\vault`}}
-	if _, ok := unreadableLine(`C:\elsewhere\review\project-open\c1\case.toml`, privacy.ChannelLocal, seen); ok {
-		t.Error("a case file under no seen area was named")
+	// Case folds and parts split on every platform; a backslash separates
+	// parts on Windows only, so that spelling runs there alone.
+	spellings := []func(string) string{func(p string) string { return p }}
+	if runtime.GOOS == "windows" {
+		spellings = append(spellings, func(p string) string { return strings.ReplaceAll(p, "/", `\`) })
 	}
-	if !withinFolded(`C:\Vault\Review\x`, `c:\vault`) || withinFolded(`C:\v`, `C:\vault`) || withinFolded(`C:\x`, `C:\vault\deep`) {
-		t.Error("withinFolded does not compare as Windows does")
+	for _, spell := range spellings {
+		seen := map[string]config.Area{"project/open": {Scope: "project/open", Path: spell("C:/vault")}}
+		if _, ok := unreadableLine(spell("C:/elsewhere/review/project-open/c1/case.toml"), privacy.ChannelLocal, seen); ok {
+			t.Error("a case file under no seen area was named")
+		}
+		if !withinFolded(spell("C:/Vault/Review/x"), spell("c:/vault")) || withinFolded(spell("C:/v"), spell("C:/vault")) ||
+			withinFolded(spell("C:/x"), spell("C:/vault/deep")) {
+			t.Errorf("withinFolded does not compare part by part and without case (%s)", spell("/"))
+		}
 	}
 }
 

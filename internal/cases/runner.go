@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -139,7 +141,7 @@ func compareTrees(actualDir, expectedDir, worldDir string, normalize Normalizer,
 		actualContent, ok := actualFiles[rel]
 		if !ok {
 			mismatches = append(mismatches, "missing file in actual: "+rel)
-		} else if !bytes.Equal(actualContent, expectedContent) {
+		} else if !sameText(actualContent, expectedContent) {
 			mismatches = append(mismatches, "content mismatch: "+rel)
 		}
 	}
@@ -304,7 +306,7 @@ func RunCaseWith(c *Case, run RunFunc, normalize Normalizer) (*RunOutcome, error
 		mismatches = append(mismatches, compareFindings(c.Stdout, tmpDir)...)
 	case "message":
 	default:
-		if !bytes.Equal(stdouts[0], stdouts[1]) {
+		if !sameText(stdouts[0], stdouts[1]) {
 			mismatches = append(mismatches, fmt.Sprintf("stdout mismatch: expected %d bytes, got %d bytes", len(c.Stdout), len(actualStdout)))
 		}
 	}
@@ -324,4 +326,30 @@ func RunCaseWith(c *Case, run RunFunc, normalize Normalizer) (*RunOutcome, error
 		ActualStderr: actualStderr,
 		Mismatches:   mismatches,
 	}, nil
+}
+
+// worldPath is a path in a recording: the token and what follows it to the end
+// of the line or of the string, since a name below the world may hold a space.
+var worldPath = regexp.MustCompile(`\{\{WORLD\}\}[^\r\n"]*`)
+
+// foldWorldPaths puts the slash in place of every backslash, single or
+// JSON-escaped, in the paths that follow WorldToken, unless goos is Windows.
+// The recordings come from Windows, where a path below the world continues
+// with backslashes; elsewhere the same path is written with slashes, and
+// the recorded spelling is not the behaviour under test. Meant for the
+// recording alone (see sameText).
+func foldWorldPaths(data []byte, goos string) []byte {
+	if goos == "windows" {
+		return data
+	}
+	return worldPath.ReplaceAllFunc(data, func(run []byte) []byte {
+		return bytes.ReplaceAll(bytes.ReplaceAll(run, []byte(`\\`), []byte("/")), []byte(`\`), []byte("/"))
+	})
+}
+
+// sameText is bytes.Equal for a run against its recording. Only the recording
+// is folded: a run off Windows writes slashes by itself, so a backslash path
+// it prints is a leak of Windows spelling and stays a mismatch.
+func sameText(actual, expected []byte) bool {
+	return bytes.Equal(actual, foldWorldPaths(expected, runtime.GOOS))
 }
