@@ -21,7 +21,7 @@ import "fmt"
 func HardLinked(path string) string {
 	links, err := linkCount(path)
 	switch {
-	case err != nil && !stopsResolving(err):
+	case err != nil && cannotCount(err):
 		return fmt.Sprintf("%s: loomux cannot count this file's links, so it refuses: %v", path, err)
 	case links > 1:
 		return fmt.Sprintf("%s: this file has %d links, and a write through one "+

@@ -3,6 +3,8 @@
 package guard
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -14,12 +16,10 @@ import (
 // twin exists to shut are all Windows ones -- but a build that fails on a
 // runner is a barrier nobody can ship, so the package compiles here too.
 //
-// Nothing in this file is covered by a test, because no test on this
-// machine executes it. That is the one coverage exclusion in the package
-// and it is named rather than configured: the arms it stands in for are
-// measured on Windows, and a posix run of the suite would exercise the
-// functions below against a file system that has neither an 8.3 alias nor
-// a junction.
+// The tests of this file (path_other_test.go and the guard tests that reach
+// it) run on Linux in the CI gate. Coverage is measured on Windows only,
+// where this file is not compiled, so the 100 % rule never sees it; the
+// Windows arms it stands in for have no 8.3 alias or junction to test here.
 
 // finalName is `_getfinalpathname`'s posix counterpart. `EvalSymlinks`
 // answers exactly what is wanted here: an existing path with every
@@ -48,4 +48,23 @@ func linkCount(path string) (uint32, error) {
 		return 1, nil
 	}
 	return uint32(stat.Nlink), nil
+}
+
+// cannotCount says whether a failed linkCount is a reason to refuse. Only a
+// path that is not there yet, or runs through a file, is none: a write
+// creates it. Any other failure -- a name the system rejects, a denied
+// directory -- leaves the count unknown, and an unknown count is refused
+// here as on Windows (stopsResolving lets the walk shorten on those too,
+// which a count cannot).
+func cannotCount(err error) bool {
+	return !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR)
+}
+
+// fileOwner is the user id that owns a file, and whether the system said.
+func fileOwner(info os.FileInfo) (int, bool) {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
+	}
+	return int(stat.Uid), true
 }

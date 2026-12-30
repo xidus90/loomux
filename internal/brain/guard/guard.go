@@ -48,6 +48,7 @@ package guard
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -472,7 +473,7 @@ func Decide(payload map[string]any, stateDir, root string) (string, bool) {
 		}
 	}
 	claude, antigravity := memoryBases()
-	scratch := scratchpadBase()
+	scratch := scratchpadRoots()
 	opened, openErr := openFiles(stateDir)
 	// The session scratchpad and the files open.toml lists are open on
 	// exactly the terms memory is, so they join memory here rather than being
@@ -492,9 +493,15 @@ func Decide(payload map[string]any, stateDir, root string) (string, bool) {
 	}
 	areas, err := readRegistry(stateDir)
 	if err != nil {
+		// No registry file is a checkout nobody registered; the command that
+		// registers it is the fix, which a broken file would not be helped by.
+		hint := ""
+		if errors.Is(err, fs.ErrNotExist) {
+			hint = `; register this checkout with "loomux area add"`
+		}
 		return fmt.Sprintf(
-			"loomux cannot read the registry, so it refuses: %v",
-			err), true
+			"loomux cannot read the registry, so it refuses: %v%s",
+			err, hint), true
 	}
 	roots, err := writableRoots(areas)
 	if err != nil {
@@ -539,9 +546,9 @@ func Decide(payload map[string]any, stateDir, root string) (string, bool) {
 		if len(opened) > 0 {
 			open = append(open, "the files "+openName+" opens")
 		}
-		if scratch != "" {
+		if len(scratch) > 0 {
 			open = append(open, "the session scratchpad below: "+
-				filepath.Join(scratch, "*", "*", "scratchpad"))
+				scratchpadTrees(scratch))
 		}
 		if len(open) == 0 {
 			return "the registry declares no writable wiki path and no " +
@@ -600,9 +607,9 @@ func Decide(payload map[string]any, stateDir, root string) (string, bool) {
 	if centre != "" {
 		permitted += ", plus " + proposalName + " below " + centre
 	}
-	if scratch != "" {
+	if len(scratch) > 0 {
 		permitted += ", plus the session scratchpad below: " +
-			filepath.Join(scratch, "*", "*", "scratchpad")
+			scratchpadTrees(scratch)
 	}
 	if len(opened) > 0 {
 		permitted += ", plus the files " + openName + " opens: " + strings.Join(opened, ", ")
