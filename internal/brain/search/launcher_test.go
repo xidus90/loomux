@@ -3,6 +3,7 @@ package search_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -36,6 +37,7 @@ func TestLauncher_NotFound(t *testing.T) {
 }
 
 func TestLauncher_NpmBatchShimWithBesideNode(t *testing.T) {
+	batchShimsAreWindowsOnly(t)
 	tmpDir := t.TempDir()
 	shimPath := filepath.Join(tmpDir, "qmd.cmd")
 	nodePath := filepath.Join(tmpDir, "node.exe")
@@ -91,6 +93,7 @@ func TestLauncher_UnrecognizedBatchShim(t *testing.T) {
 }
 
 func TestLauncher_NodeIsBatchShim(t *testing.T) {
+	batchShimsAreWindowsOnly(t)
 	tmpDir := t.TempDir()
 	shimPath := filepath.Join(tmpDir, "qmd.cmd")
 	nodeShimPath := filepath.Join(tmpDir, "node.cmd")
@@ -170,6 +173,7 @@ func TestLauncher_NotFoundNamesTheToolLikePython(t *testing.T) {
 }
 
 func TestLauncher_NodeOnPath(t *testing.T) {
+	batchShimsAreWindowsOnly(t)
 	tmpDir := t.TempDir()
 	shimDir := filepath.Join(tmpDir, "shim")
 	nodeDir := filepath.Join(tmpDir, "node")
@@ -223,5 +227,14 @@ func TestLauncher_NodeNotFoundOnPath(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "cannot find 'node' on PATH") {
 		t.Errorf("expected cannot find node error, got: %v", err)
+	}
+}
+
+// batchShimsAreWindowsOnly skips a test of the .cmd shims npm writes: they
+// exist, and are read, on Windows alone.
+func batchShimsAreWindowsOnly(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("npm writes .cmd batch shims, and the launcher reads them, on Windows only")
 	}
 }

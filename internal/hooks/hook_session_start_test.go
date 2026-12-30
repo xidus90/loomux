@@ -649,43 +649,39 @@ func TestUpdateWarnings(t *testing.T) {
 	at := time.Date(2026, 9, 24, 8, 0, 0, 0, time.UTC)
 	for _, c := range []struct {
 		name string
-		goos string
 		// windowsOnly marks a row that needs the file system of Windows.
 		windowsOnly bool
 		status      func(dir string) *selfupdate.Status
 		want        []string
 	}{
-		{"no pass yet", "windows", false, func(string) *selfupdate.Status { return nil }, nil},
-		{"all well", "windows", false, func(dir string) *selfupdate.Status {
+		{"no pass yet", false, func(string) *selfupdate.Status { return nil }, nil},
+		{"all well", false, func(dir string) *selfupdate.Status {
 			return &selfupdate.Status{Source: selfupdate.SourceServe, Executable: selfupdate.Canonical(dir), Result: selfupdate.Current}
 		}, nil},
-		{"the canonical path in other letters", "windows", true, func(dir string) *selfupdate.Status {
+		{"the canonical path in other letters", true, func(dir string) *selfupdate.Status {
 			return &selfupdate.Status{Source: selfupdate.SourceServe, Executable: strings.ToUpper(selfupdate.Canonical(dir)), Result: selfupdate.Current}
 		}, nil},
-		{"serve from a checkout", "windows", false, func(string) *selfupdate.Status {
+		{"serve from a checkout", false, func(string) *selfupdate.Status {
 			return &selfupdate.Status{Source: selfupdate.SourceServe, Executable: `C:\repo\bin\loomux.exe`, Result: selfupdate.Skipped}
 		}, []string{`loomux serve runs from C:\repo\bin\loomux.exe, not from `}},
-		{"serve off Windows", "linux", false, func(string) *selfupdate.Status {
+		{"serve from outside the state directory", false, func(string) *selfupdate.Status {
 			return &selfupdate.Status{Source: selfupdate.SourceServe, Executable: "/usr/local/bin/loomux", Result: selfupdate.Skipped}
-		}, nil},
-		{"a pass by hand from a checkout", "windows", false, func(string) *selfupdate.Status {
+		}, []string{"loomux serve runs from /usr/local/bin/loomux, not from "}},
+		{"a pass by hand from a checkout", false, func(string) *selfupdate.Status {
 			return &selfupdate.Status{Source: selfupdate.SourceCLI, Executable: `C:\repo\bin\loomux.exe`, Result: selfupdate.Skipped}
 		}, nil},
-		{"a failed pass", "windows", false, func(dir string) *selfupdate.Status {
+		{"a failed pass", false, func(dir string) *selfupdate.Status {
 			return &selfupdate.Status{Executable: selfupdate.Canonical(dir), Result: selfupdate.Failed, CheckedAt: at, Error: "gh not found"}
 		}, []string{"updating loomux failed at 2026-09-24T08:00:00Z: gh not found; run loomux upgrade to retry"}},
-		{"a pass that kept the binary but not the channel", "windows", false, func(dir string) *selfupdate.Status {
+		{"a pass that kept the binary but not the channel", false, func(dir string) *selfupdate.Status {
 			return &selfupdate.Status{Source: selfupdate.SourceServe, Executable: selfupdate.Canonical(dir), Result: selfupdate.Current, CheckedAt: at, Error: `channel file holds "nightly", not beta`}
 		}, []string{`loomux update channel at 2026-09-24T08:00:00Z: channel file holds "nightly", not beta; run loomux upgrade --beta or --stable to set it`}},
-		{"an updated pass that could not write the channel", "windows", false, func(dir string) *selfupdate.Status {
+		{"an updated pass that could not write the channel", false, func(dir string) *selfupdate.Status {
 			return &selfupdate.Status{Source: selfupdate.SourceServe, Executable: selfupdate.Canonical(dir), Result: selfupdate.Updated, CheckedAt: at, Error: "open channel: denied"}
 		}, []string{"loomux update channel at 2026-09-24T08:00:00Z: open channel: denied; run loomux upgrade --beta or --stable to set it"}},
-		{"a skipped pass says why without a warning", "windows", false, func(dir string) *selfupdate.Status {
+		{"a skipped pass says why without a warning", false, func(dir string) *selfupdate.Status {
 			return &selfupdate.Status{Source: selfupdate.SourceCLI, Executable: `C:\repo\bin\loomux.exe`, Result: selfupdate.Skipped, Error: "running from C:\\repo"}
 		}, nil},
-		{"a failed pass off Windows", "linux", false, func(string) *selfupdate.Status {
-			return &selfupdate.Status{Source: selfupdate.SourceServe, Executable: "/usr/local/bin/loomux", Result: selfupdate.Failed, CheckedAt: at, Error: "gh not found"}
-		}, []string{"updating loomux failed at 2026-09-24T08:00:00Z: gh not found; run loomux upgrade to retry"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if c.windowsOnly && runtime.GOOS != "windows" {
@@ -697,7 +693,7 @@ func TestUpdateWarnings(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got := updateWarnings(dir, c.goos)
+			got := updateWarnings(dir)
 			if len(got) != len(c.want) {
 				t.Fatalf("updateWarnings = %v, want %v", got, c.want)
 			}
@@ -715,7 +711,7 @@ func TestUpdateWarningsNamesAnUnreadableStatus(t *testing.T) {
 	if err := os.WriteFile(selfupdate.StatusPath(dir), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := updateWarnings(dir, "windows")
+	got := updateWarnings(dir)
 	if len(got) != 1 || !strings.HasPrefix(got[0], "loomux cannot read the update status: ") {
 		t.Fatalf("updateWarnings = %v", got)
 	}

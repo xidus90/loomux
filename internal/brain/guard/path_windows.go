@@ -4,6 +4,7 @@ package guard
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"syscall"
 
@@ -141,3 +142,12 @@ func stopsResolving(err error) bool {
 // can only ever change the spelling this side prints; and no call in the
 // corpus reaches it, because a component that can be listed can be
 // opened for no access at all. Named here rather than left silent.
+
+// cannotCount says whether a failed linkCount is a reason to refuse: any
+// error the walk could not shorten the path past.
+func cannotCount(err error) bool { return !stopsResolving(err) }
+
+// fileOwner is the user id that owns a file where the system has one. Windows
+// keeps owners as security identifiers, and nothing asks for one here: the
+// temp directory its scratchpad lies in is the user's own.
+func fileOwner(os.FileInfo) (int, bool) { return 0, false }

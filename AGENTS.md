@@ -159,8 +159,9 @@ go run ./cmd/loomux init --yes
 ```
 
 It sets `core.hooksPath` to `.githooks` and builds `bin/loomux.exe` with a
-copy under `%LOCALAPPDATA%\loomux\dev\<folder>\`, and leaves `git status`
-empty. Its two steps by hand, where `init` cannot run:
+copy under `<state>/dev/<folder>/`, and leaves `git status` empty. `<state>`
+is the host state directory: `%LOCALAPPDATA%\loomux` on Windows,
+`$XDG_STATE_HOME/loomux` else `~/.local/state/loomux` on Linux. Its two steps by hand, where `init` cannot run:
 
 ```sh
 git config core.hooksPath .githooks
@@ -168,8 +169,8 @@ go build -o bin/loomux.new.exe ./cmd/loomux && go run ./cmd/loomux dev swap-bina
 ```
 
 After pulling a change, run `init` or commit once before relying on the
-hooks: until then the copy under `%LOCALAPPDATA%` may be missing, and a hook
-that cannot start blocks nothing.
+hooks: until then the copy under `<state>` may be missing, and a hook that
+cannot start blocks nothing.
 
 - Gate: `sh ci/gate.sh` (a CGo-free build, then `check precommit`);
   `.githooks/pre-commit` refuses a commit whose gate inputs differ from the
@@ -186,7 +187,8 @@ stands here:
 
 - Subagents never push; after a subagent run read `git log -1 --format='%an <%ae>'`.
 - The hooks in `.claude/settings.json` call the copy of `bin/loomux.exe`
-  under `%LOCALAPPDATA%\loomux\dev\<folder of CLAUDE_PROJECT_DIR>\`, which
+  under `<state>/dev/<folder of CLAUDE_PROJECT_DIR>/` (the host state
+  directory above, resolved by the shell on both systems), which
   the pre-commit gate rebuilds through `dev swap-binary`; a worktree session
   gets the main checkout as `CLAUDE_PROJECT_DIR` and so runs the main
   checkout's copy. If session-start warns that the binary is older

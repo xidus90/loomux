@@ -20,6 +20,11 @@ type fakeGH struct {
 	version   string
 	fail      map[string]error
 	calls     []string
+	// mode is what the download leaves files at; gh leaves them without the
+	// executable bit, which is the zero value here.
+	mode os.FileMode
+	// patterns are the --pattern arguments of the download.
+	patterns []string
 }
 
 func (f *fakeGH) run(_ context.Context, name string, args ...string) ([]byte, error) {
@@ -41,8 +46,13 @@ func (f *fakeGH) run(_ context.Context, name string, args ...string) ([]byte, er
 		return []byte(f.list), nil
 	case "download":
 		dir := args[len(args)-1]
+		for i, a := range args {
+			if a == "--pattern" {
+				f.patterns = append(f.patterns, args[i+1])
+			}
+		}
 		for n, body := range f.files {
-			if err := os.WriteFile(filepath.Join(dir, n), []byte(body), 0o755); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, n), []byte(body), f.mode); err != nil {
 				return nil, err
 			}
 		}
@@ -54,8 +64,12 @@ func (f *fakeGH) run(_ context.Context, name string, args ...string) ([]byte, er
 }
 
 // release is a fake whose only release is a well-formed v<ver> beta.
-func release(ver string) *fakeGH {
-	asset := AssetName(ver, "windows", "amd64")
+func release(ver string) *fakeGH { return releaseFor(ver, "windows") }
+
+// releaseFor is release with the asset of goos on amd64. Its download leaves
+// the files at 0o644, as gh does.
+func releaseFor(ver, goos string) *fakeGH {
+	asset := AssetName(ver, goos, "amd64")
 	body := "binary " + ver
 	sum := sha256.Sum256([]byte(body))
 	return &fakeGH{
@@ -63,5 +77,6 @@ func release(ver string) *fakeGH {
 		files:   map[string]string{asset: body, "SHA256SUMS": hex.EncodeToString(sum[:]) + "  " + asset + "\n"},
 		version: "loomux " + ver + " (beta)\n",
 		fail:    map[string]error{},
+		mode:    0o644,
 	}
 }

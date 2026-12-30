@@ -3,6 +3,7 @@ package cli
 import (
 	"io"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,10 @@ type expectation4a2 struct {
 	// differences belong to.
 	why    string
 	differ []string
+	// spelling are differences of path spelling alone: the recording is
+	// Windows', and the comparison takes backslashes below the world for
+	// slashes everywhere else, so they stand on Windows only.
+	spelling []string
 	// stdout, where set, is loomux's own output in full: a difference in
 	// length alone would let any other output of the same length pass.
 	stdout string
@@ -47,9 +52,9 @@ var expected4a2 = map[string]expectation4a2{
 	// spelling; loomux prints the record as it stands, here the staged
 	// slashes. A record either tool wrote holds the native spelling already.
 	"hook/remove-installed": {
-		why:    "Prüfstand: Schreibweise des Hookpfads im Eintrag",
-		differ: []string{"stdout mismatch: expected 81 bytes, got 81 bytes"},
-		stdout: "removed: project/a — {{WORLD}}/repo-a [{{WORLD}}/repo-a/.git/hooks/post-merge]\n",
+		why:      "Prüfstand: Schreibweise des Hookpfads im Eintrag",
+		spelling: []string{"stdout mismatch: expected 81 bytes, got 81 bytes"},
+		stdout:   "removed: project/a — {{WORLD}}/repo-a [{{WORLD}}/repo-a/.git/hooks/post-merge]\n",
 	},
 }
 
@@ -111,6 +116,9 @@ func TestCases4a2(t *testing.T) {
 				return strings.HasPrefix(m, "stderr:")
 			})
 			wanted := slices.Clone(want.differ)
+			if runtime.GOOS == "windows" {
+				wanted = append(wanted, want.spelling...)
+			}
 			slices.Sort(got)
 			slices.Sort(wanted)
 			if !slices.Equal(got, wanted) {

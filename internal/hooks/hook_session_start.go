@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -77,7 +76,7 @@ func SessionStart(stdin io.Reader, stdout, stderr io.Writer, root, hostName, ver
 	// of them.
 	if !payload.Repeat {
 		lines = append(lines, staleBinary(root)...)
-		lines = append(lines, updateWarnings(config.StateDir(), runtime.GOOS)...)
+		lines = append(lines, updateWarnings(config.StateDir())...)
 		lines = append(lines, probationLines(root)...)
 	}
 	// What the project's flows say is said at every start, a repeated one
@@ -157,11 +156,11 @@ func staleBinary(root string) []string {
 		return nil
 	}
 	// The project's own binaries are the ones in it and the copy its hooks run
-	// from under LOCALAPPDATA.
+	// from under the state directory.
 	name := filepath.ToSlash(path)
 	if rel, err := filepath.Rel(absRoot, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
 		name = filepath.ToSlash(rel)
-	} else if dev := swap.DevDir(absRoot); dev == "" || filepath.Dir(path) != dev {
+	} else if filepath.Dir(path) != swap.DevDir(absRoot) {
 		return nil
 	}
 	info, err := os.Stat(path)
@@ -180,13 +179,12 @@ func staleBinary(root string) []string {
 // updateWarnings reads what serve's last self-update pass left in
 // update.json. Only the file: session start asks neither the network nor the
 // service, and hooks may not import serve. Without the file it says nothing,
-// because a machine without a running service is not at fault. goos is a
-// parameter so that a test reaches both platforms' rules on either.
+// because a machine without a running service is not at fault.
 //
 // There is deliberately no warning by age. serve checks a minute after it
 // starts, so after two days off the first session would read one while
 // nothing is wrong.
-func updateWarnings(stateDir, goos string) []string {
+func updateWarnings(stateDir string) []string {
 	st, err := selfupdate.ReadStatus(stateDir)
 	if err != nil {
 		return []string{fmt.Sprintf("loomux cannot read the update status: %v", err)}
@@ -196,9 +194,9 @@ func updateWarnings(stateDir, goos string) []string {
 	}
 	var lines []string
 	// A pass by hand may run from a checkout; only serve's record says where
-	// the service runs from. And only on Windows: elsewhere the pass skips
-	// before it looks at the path, and no location there is ever canonical.
-	if canonical := selfupdate.Canonical(stateDir); goos == "windows" && st.Source == selfupdate.SourceServe && !selfupdate.IsCanonical(st.Executable, stateDir) {
+	// the service runs from; the update pass replaces only the binary at the
+	// canonical place, so serve from anywhere else never updates.
+	if canonical := selfupdate.Canonical(stateDir); st.Source == selfupdate.SourceServe && !selfupdate.IsCanonical(st.Executable, stateDir) {
 		lines = append(lines, fmt.Sprintf(
 			"loomux serve runs from %s, not from %s; point the MCP entry at %s",
 			st.Executable, canonical, canonical))

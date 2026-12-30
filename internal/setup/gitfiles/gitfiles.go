@@ -2,7 +2,12 @@
 // the three hooks and the lines its .gitignore needs.
 package gitfiles
 
-import "strings"
+import (
+	"slices"
+	"strings"
+
+	"github.com/xidus90/loomux/internal/setup/hostfile"
+)
 
 // gitignoreComment heads the lines WithGitignore appends.
 const gitignoreComment = "# loomux: local state and backups"
@@ -34,7 +39,7 @@ func Hooks(binary string) map[string]string {
 	return map[string]string{
 		"pre-commit": preCommit(b),
 		"commit-msg": "#!/bin/sh\n" +
-			"# loomux commit-msg hook: the commit rules of [commit].\n" +
+			commitMsgMarker + " the commit rules of [commit].\n" +
 			`exec "` + b + `" check commit-msg "$1"` + "\n",
 		"pre-push": prePush,
 	}
@@ -73,6 +78,35 @@ func Upgrade(text string) (string, bool) {
 		return "", false
 	}
 	return preCommit(b), true
+}
+
+// commitMsgMarker opens the comment line of the commit-msg hook init writes.
+const commitMsgMarker = "# loomux commit-msg hook:"
+
+// legacyState starts the call of a hook that names ${LOCALAPPDATA} alone,
+// which is empty away from Windows and then calls nothing, so git refuses
+// every commit.
+const legacyState = `exec "${LOCALAPPDATA}/loomux/`
+
+// Migrate rewrites the program path of a hook of ours that still starts with
+// legacyState to hostfile.StateExpr, the way hostfile.Merge does for the host
+// entries. name is the hook's file name; only a hook that carries its own
+// marker line is ours, and only that prefix moves, so every line a human added
+// and the line ending stay. False for every other text.
+func Migrate(name, text string) (string, bool) {
+	marker := map[string]string{"pre-commit": preCommitMarker, "commit-msg": commitMsgMarker}[name]
+	lines := strings.Split(text, "\n")
+	if marker == "" || !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, marker) }) {
+		return text, false
+	}
+	changed := false
+	for i, line := range lines {
+		if rest, ok := strings.CutPrefix(line, legacyState); ok {
+			lines[i] = `exec "` + hostfile.StateExpr + "/" + rest
+			changed = true
+		}
+	}
+	return strings.Join(lines, "\n"), changed
 }
 
 // IsLoomuxPreCommit says whether a hook's text carries the marker line of the

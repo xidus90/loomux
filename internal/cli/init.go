@@ -27,6 +27,7 @@ import (
 	"github.com/xidus90/loomux/internal/pathkey"
 	"github.com/xidus90/loomux/internal/selfupdate"
 	"github.com/xidus90/loomux/internal/setup"
+	"github.com/xidus90/loomux/internal/setup/hostfile"
 )
 
 const initUsage = "usage: loomux init [--root DIR] [--dry-run] [--detect-only] [--yes] " +
@@ -38,7 +39,7 @@ const noTerminal = "loomux init: init asks questions; run it in a terminal, or p
 // movedStateDir is the failure of the binary step when LOOMUX_STATE_DIR
 // points elsewhere: the entries call the binary by its fixed place, not by
 // the state directory, so an install there would leave them calling nothing.
-const movedStateDir = `the state directory is moved by LOOMUX_STATE_DIR; host entries would call %LOCALAPPDATA%\loomux\bin\loomux.exe`
+const movedStateDir = `the state directory is moved by LOOMUX_STATE_DIR; host entries would call ` + hostfile.StateExpr + `/bin/loomux.exe`
 
 // installBinary, buildCheckout, runAction and binaryVersion are the seams
 // tests replace: the real ones reach GitHub, run the Go toolchain, start qmd,
@@ -455,12 +456,12 @@ func setupDeps(root string, f setup.Facts, scope string, stdout, stderr io.Write
 }
 
 // binaryThere looks for the binary at the path the entries call word for
-// word: the checkout's own, or the installed one under LOCALAPPDATA.
+// word: the checkout's own, or the installed one under the state directory.
 func binaryThere(root string, f setup.Facts) func() bool {
 	path := setup.BinaryPath(root, f.Binary)
 	return func() bool {
 		info, err := os.Stat(path)
-		return path != "" && err == nil && !info.IsDir()
+		return err == nil && !info.IsDir()
 	}
 }
 
@@ -542,8 +543,7 @@ func (r *initRun) sub(args ...string) error {
 // installStep installs the machine-wide binary, but only where the entries
 // will look for it.
 func installStep() error {
-	local := os.Getenv("LOCALAPPDATA")
-	if local == "" || !pathkey.Same(config.StateDir(), filepath.Join(local, "loomux")) {
+	if !pathkey.Same(config.StateDir(), config.HostStateDir()) {
 		return errors.New(movedStateDir)
 	}
 	res := installBinary(context.Background())

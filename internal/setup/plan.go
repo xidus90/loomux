@@ -102,7 +102,10 @@ func Build(f Facts, c Choice, read func(rel string) ([]byte, bool, error)) (Plan
 		}
 		targets = append(targets, h)
 	}
-	if slices.Contains(targets, hosts.HostAntigravity) {
+	// agy runs its hooks through cmd.exe, so off Windows it gets no entries
+	// and the notes about its trust and its binary would lead nowhere.
+	agyEntries := slices.Contains(targets, hosts.HostAntigravity) && f.goos() == "windows"
+	if agyEntries {
 		b.note("antigravity: .agents/hooks.json loads only in a folder agy trusts (trustedWorkspaces)")
 	}
 
@@ -113,7 +116,7 @@ func Build(f Facts, c Choice, read func(rel string) ([]byte, bool, error)) (Plan
 	case f.Checkout || f.Binary == hostfile.Checkout:
 		b.action("binary", "binary-build", "build bin/loomux.exe from this checkout")
 	default:
-		b.action("binary", "binary-install", "install loomux to ${LOCALAPPDATA}/loomux/bin/loomux.exe")
+		b.action("binary", "binary-install", "install loomux to "+BinaryPath(f.Root, hostfile.Canonical))
 	}
 	if on("config") {
 		before, exists := b.file(configPath)
@@ -163,6 +166,10 @@ func Build(f Facts, c Choice, read func(rel string) ([]byte, bool, error)) (Plan
 			// Antigravity's hook file is neither read nor refused while
 			// nothing would be written into it.
 			if h == hosts.HostAntigravity {
+				if !agyEntries {
+					b.note("antigravity: no entries; agy runs hooks through cmd.exe, which exists on Windows only")
+					continue
+				}
 				if gap := antigravityGap(f, installing); gap != "" {
 					b.note("antigravity: no entries; " + gap)
 					continue
@@ -220,7 +227,7 @@ func Build(f Facts, c Choice, read func(rel string) ([]byte, bool, error)) (Plan
 		// The hook is installed for areas that consent.
 		switch {
 		case !installed:
-			b.note("merge-hook: skipped; the hook calls ${LOCALAPPDATA}/loomux/bin/loomux.exe, which is not installed; run loomux upgrade")
+			b.note("merge-hook: skipped; the hook calls " + BinaryPath(f.Root, hostfile.Canonical) + ", which is not installed; run loomux upgrade")
 		case f.HookWanted() || declares:
 			b.action("merge-hook", "merge-hook", "install the post-merge hook of this project")
 		case f.OnMerge:
@@ -368,7 +375,7 @@ func (b *builder) mcpJSON() {
 func (b *builder) hostEntries(h hosts.Host) {
 	path := hostfile.Path(h)
 	before, exists := b.file(path)
-	result, err := hostfile.Merge(h, before, hostfile.Entries(h, b.f.Binary))
+	result, err := hostfile.Merge(h, before, hostfile.Entries(h, b.f.Binary, b.f.goos()))
 	if err != nil {
 		b.fail(unmergeable{err})
 		return
@@ -423,13 +430,25 @@ func (b *builder) gitHooks() {
 	for _, name := range names {
 		path := dir + "/" + name
 		existing, exists := b.file(path)
-		upgraded, ours := gitfiles.Upgrade(string(existing))
+		// Our own older hooks are renewed: the pre-commit hook from before
+		// lanes could be armed, and any hook of ours that still calls
+		// ${LOCALAPPDATA} alone, which reaches nothing away from Windows.
+		// Neither calls a binary it did not call before, so nothing about
+		// it can be missing.
+		renewed, ours := string(existing), false
+		if exists && name == "pre-commit" {
+			if upgraded, ok := gitfiles.Upgrade(renewed); ok {
+				renewed, ours = upgraded, true
+			}
+		}
+		if exists {
+			if moved, ok := gitfiles.Migrate(name, renewed); ok {
+				renewed, ours = moved, true
+			}
+		}
 		switch {
-		case exists && name == "pre-commit" && ours:
-			// Our own hook from before lanes could be armed: the same call
-			// for the same binary, in today's form. It calls no binary it
-			// did not call before, so nothing about it can be missing.
-			b.add(Change{Part: "git-hooks", Path: path, Before: string(existing), After: upgraded, Exists: true})
+		case ours:
+			b.add(Change{Part: "git-hooks", Path: path, Before: string(existing), After: renewed, Exists: true})
 		case exists && gitfiles.RunsAGate(string(existing)):
 			b.note(path + ": kept; it runs a gate already")
 			b.keptHook(name, path, string(existing))
@@ -480,7 +499,7 @@ func (b *builder) loomuxHookThere() bool {
 	return gitfiles.IsLoomuxPreCommit(string(text))
 }
 
-// mergeHookThere says whether our post-merge hook stands where git will run
+// mergeHookThere says whether our current post-merge hook stands where git will run
 // it after this plan: in .githooks when the plan sets core.hooksPath there,
 // else in the directory git uses now.
 func (b *builder) mergeHookThere() bool {
@@ -488,7 +507,7 @@ func (b *builder) mergeHookThere() bool {
 		return b.f.MergeHook
 	}
 	data, _ := b.file(".githooks/post-merge")
-	return maintenance.OwnsHook(data)
+	return maintenance.HookCurrent(data)
 }
 
 // hookDir is the directory the hooks go into, relative to the root, or

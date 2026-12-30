@@ -56,7 +56,7 @@ type applier struct {
 // calls a binary that is not there (Change.Binary) is dropped and reported
 // as failed, and so are the git-hooks actions without the binary the
 // entries call and merge-hook without the installed binary under
-// LOCALAPPDATA, whichever binary the entries call.
+// the host state directory, whichever binary the entries call.
 //
 // Any other failure stops the run and leaves installed.toml unwritten, so
 // the next plan shows what is still open; version is the version of the

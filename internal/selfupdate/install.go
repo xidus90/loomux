@@ -2,7 +2,6 @@ package selfupdate
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,9 +19,6 @@ import (
 // update.json stays serve's and upgrade's record; an install says nothing
 // about the last update pass.
 func Install(ctx context.Context, o Options) Result {
-	if o.GOOS != "windows" {
-		return Result{Outcome: Skipped, Err: errors.New("the machine-wide binary is installed on Windows only")}
-	}
 	canonical := Canonical(o.StateDir)
 	dir := filepath.Dir(canonical)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

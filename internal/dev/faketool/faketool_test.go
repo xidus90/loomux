@@ -34,7 +34,7 @@ func TestMatchTakesTheLongestPrefixAndStripsExe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, ok := f.Match([]string{`C:\bin\uv.exe`, "run", "pytest", "-q"})
+	a, ok := f.Match([]string{filepath.Join(t.TempDir(), "uv.exe"), "run", "pytest", "-q"})
 	if !ok || a.Exit != 0 || a.Stdout != "1 passed\n" {
 		t.Fatalf("got %+v %v", a, ok)
 	}

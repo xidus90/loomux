@@ -6,8 +6,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/xidus90/loomux/internal/release"
 )
 
 // fakeGo answers go list and go env from a scripted module world.
@@ -17,7 +20,9 @@ type fakeGo struct {
 	listErr error
 	envErr  error
 	listOut string
-	extra   string // packages go list names after the scripted ones
+	extra   string   // packages go list names after the scripted ones
+	linux   string   // packages go list names only for GOOS=linux
+	seen    []string // the GOOS/GOARCH of every go list
 }
 
 // tsModule is the module part of a gotreesitter package.
@@ -26,11 +31,16 @@ func (f *fakeGo) tsModule() string {
 	return `"Module": {"Path": "github.com/odvcencio/gotreesitter", "Version": "v0.55.0", "Dir": "` + ts + `"}`
 }
 
-func (f *fakeGo) run(dir string, args ...string) ([]byte, error) {
+func (f *fakeGo) run(dir string, env []string, args ...string) ([]byte, error) {
 	switch strings.Join(args, " ") {
 	case "env GOROOT":
 		return []byte(f.goroot + "\n"), f.envErr
 	case "list -deps -json ./cmd/loomux":
+		f.seen = append(f.seen, strings.Join(env, " "))
+		only := ""
+		if slices.Contains(env, "GOOS=linux") {
+			only = f.linux
+		}
 		if f.listErr != nil || f.listOut != "" {
 			return []byte(f.listOut), f.listErr
 		}
@@ -49,7 +59,7 @@ func (f *fakeGo) run(dir string, args ...string) ([]byte, error) {
 {"ImportPath": "github.com/odvcencio/gotreesitter/grammars/python", ` + ts + `}
 {"ImportPath": "github.com/odvcencio/gotreesitter/grammars/c", ` + ts + `}
 {"ImportPath": "github.com/xidus90/loomux/cmd/loomux", "Module": {"Path": "github.com/xidus90/loomux", "Main": true}}
-` + f.extra), nil
+` + f.extra + only), nil
 	}
 	return nil, errors.New("unexpected " + strings.Join(args, " "))
 }
@@ -77,6 +87,7 @@ func world(t *testing.T) *fakeGo {
 	write("mod/README.md", "not a license\n")
 	write("mod/copyright_test.go", "package a // not a license either\n")
 	write("modb/COPYING", "B license\n")
+	write("modc/LICENSE", "C license\n")
 	write(filepath.FromSlash(scriptLicenses), "## Embedded script test-lib 1.0.0\r\n\r\nScript license\r\n")
 	write("ts/LICENSE", "TS license\n")
 	write("ts/licenses/texts/MIT.txt", "MIT text\n")
@@ -112,8 +123,31 @@ func TestRenderNamesEveryLinkedPieceOnce(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if strings.Count(text, "## example.com/a ") != 1 || strings.Count(text, "## Ported sources") != 1 || strings.Contains(text, "not a license") || strings.Contains(text, "copyright_test.go") || strings.Contains(text, "\r") || strings.Contains(text, "grammar gpl") {
+	if strings.Count(text, "## example.com/a ") != 1 || strings.Count(text, "## Ported sources") != 1 || strings.Count(text, "## tree-sitter grammar python\n") != 1 || strings.Contains(text, "not a license") || strings.Contains(text, "copyright_test.go") || strings.Contains(text, "\r") || strings.Contains(text, "grammar gpl") {
 		t.Fatal(text)
+	}
+}
+
+// A module only one release target links (fsnotify on Linux) is licensed in
+// the notice of every release, whatever machine writes it; the graph is asked
+// once per target.
+func TestRenderListsTheModulesOfEveryReleaseTarget(t *testing.T) {
+	f := world(t)
+	modc := filepath.ToSlash(filepath.Join(f.root, "modc"))
+	f.linux = `{"ImportPath": "example.com/c", "Module": {"Path": "example.com/c", "Version": "v2.0.0", "Dir": "` + modc + `"}}` + "\n"
+	text, err := Render(f.root, f.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(text, "## example.com/c v2.0.0\n") != 1 || !strings.Contains(text, "C license\n") {
+		t.Errorf("the Linux-only module is missing:\n%s", text)
+	}
+	var want []string
+	for _, target := range release.Targets {
+		want = append(want, "GOOS="+target.OS+" GOARCH="+target.Arch)
+	}
+	if !slices.Equal(f.seen, want) {
+		t.Errorf("go list ran for %q, want %q", f.seen, want)
 	}
 }
 
@@ -249,11 +283,11 @@ func TestRenderRefusesALicenseFileItCannotRead(t *testing.T) {
 }
 
 func TestGoCommandRunsGo(t *testing.T) {
-	out, err := GoCommand(".", "version")
+	out, err := GoCommand(".", nil, "version")
 	if err != nil || !strings.Contains(string(out), "go version") {
 		t.Fatalf("%q, %v", out, err)
 	}
-	if _, err := GoCommand(".", "no-such-subcommand"); err == nil || !strings.Contains(err.Error(), "no-such-subcommand") {
+	if _, err := GoCommand(".", nil, "no-such-subcommand"); err == nil || !strings.Contains(err.Error(), "no-such-subcommand") {
 		t.Fatalf("the error keeps what go said: %v", err)
 	}
 }
@@ -262,7 +296,7 @@ func TestGoCommandRunsGo(t *testing.T) {
 // without cgo, whatever the shell running the generator set.
 func TestGoCommandAsksWithoutCgo(t *testing.T) {
 	t.Setenv("CGO_ENABLED", "1")
-	out, err := GoCommand(".", "env", "CGO_ENABLED")
+	out, err := GoCommand(".", nil, "env", "CGO_ENABLED")
 	if err != nil || strings.TrimSpace(string(out)) != "0" {
 		t.Fatalf("%q, %v", out, err)
 	}

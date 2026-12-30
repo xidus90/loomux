@@ -85,9 +85,6 @@ func Run(ctx context.Context, o Options) Result {
 
 // run decides and acts. A failure anywhere leaves loomux.exe where it was.
 func run(ctx context.Context, o Options) Result {
-	if o.GOOS != "windows" {
-		return Result{Outcome: Skipped, Err: errors.New("updating runs on Windows only")}
-	}
 	dev := o.Version == DevVersion
 	canonical := Canonical(o.StateDir)
 	if !IsCanonical(o.Executable, o.StateDir) {

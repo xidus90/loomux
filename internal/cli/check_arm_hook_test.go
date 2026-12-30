@@ -29,6 +29,7 @@ func armWorld(t *testing.T, binary, armed, hook string) (root string, gitIn func
 	t.Helper()
 	t.Setenv("LOOMUX_STATE_DIR", t.TempDir())
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	root = repo(t, map[string]string{
 		".gitignore":          "/.loomux/state/\n",
 		".loomux/config.toml": "[verify.project]\nlint = \"{loomux} check gofmt a\"\ntypes = \"{loomux} check gofmt b\"\n",

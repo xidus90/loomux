@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"github.com/xidus90/loomux/internal/config/schema"
+	"github.com/xidus90/loomux/internal/setup/hostfile"
 )
 
 // NotCheckout is why binary-build cannot run in a project that is no
 // checkout of loomux but whose entries call the checkout's binary.
-const NotCheckout = "the host entries call the checkout's own build (under ${LOCALAPPDATA}/loomux/dev/), but go.mod does not declare " +
+const NotCheckout = "the host entries call the checkout's own build (under " + hostfile.StateExpr + "/dev/), but go.mod does not declare " +
 	"github.com/xidus90/loomux, so init cannot build it here; build it, or remove the entries to get the installed binary"
 
 // Deps are what Execute cannot do itself: run an action and say whether a

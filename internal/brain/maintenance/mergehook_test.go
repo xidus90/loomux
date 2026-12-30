@@ -14,6 +14,7 @@ import (
 	"github.com/xidus90/loomux/internal/brain/maintenance"
 	"github.com/xidus90/loomux/internal/config"
 	"github.com/xidus90/loomux/internal/gitenv"
+	"github.com/xidus90/loomux/internal/setup/hostfile"
 )
 
 // realGit is the Git the commands get in production, fenced in for a test:
@@ -134,11 +135,26 @@ func TestTheHookTextBakesInNoPathOfThisMachine(t *testing.T) {
 	if !strings.HasPrefix(text, "#!/bin/sh\n"+maintenance.HookMarker+" ") {
 		t.Errorf("HookText does not open with the shebang and the marker:\n%s", text)
 	}
-	if !strings.Contains(text, "\"${LOCALAPPDATA}/loomux/bin/loomux.exe\" merge-hook record >/dev/null 2>&1\nexit 0\n") {
+	if !strings.Contains(text, "\""+hostfile.StateExpr+"/bin/loomux.exe\" merge-hook record >/dev/null 2>&1\nexit 0\n") {
 		t.Errorf("HookText does not end in the silent record call:\n%s", text)
 	}
 	if strings.Contains(text, "\r") {
 		t.Error("HookText carries a carriage return; git's sh chokes on it")
+	}
+}
+
+func TestOnlyTheCurrentTextOfOurHookIsCurrent(t *testing.T) {
+	old := "#!/bin/sh\n" + maintenance.HookMarker + "\n\"${LOCALAPPDATA}/loomux/bin/loomux.exe\" merge-hook record\n"
+	for text, want := range map[string]bool{
+		maintenance.HookText():        true,
+		old:                           false,
+		"#!/bin/sh\necho mine\n":      false,
+		"# brain post-merge hook\n":   false,
+		maintenance.HookMarker + "\n": false,
+	} {
+		if got := maintenance.HookCurrent([]byte(text)); got != want {
+			t.Errorf("HookCurrent(%q) = %v, want %v", text, got, want)
+		}
 	}
 }
 
@@ -225,6 +241,9 @@ func TestInstallReplacesItsOwnAndTheReferencesHook(t *testing.T) {
 	for _, old := range []string{
 		"#!/bin/sh\n# brain post-merge hook -- records that something landed.\nevents='C:/x'\nexit 0\n",
 		"#!/bin/sh\n" + maintenance.HookMarker + " -- an older text\nexit 0\n",
+		// The text of a release that named the Windows variable alone.
+		"#!/bin/sh\n" + maintenance.HookMarker + " -- records that something landed. Nothing more.\n" +
+			"\"${LOCALAPPDATA}/loomux/bin/loomux.exe\" merge-hook record >/dev/null 2>&1\nexit 0\n",
 	} {
 		lookup, areas, repo := consenting(t, "main")
 		writeFile(t, hookIn(repo), old)

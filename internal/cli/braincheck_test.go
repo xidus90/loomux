@@ -2,6 +2,7 @@ package cli
 
 import (
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -116,7 +117,12 @@ func TestBrainCheckFileNamesAnUnreadablePathInItsOwnWords(t *testing.T) {
 	// Two names Windows refuses before it looks for the file: a NUL byte
 	// fails the full-path lookup, an angle bracket the Stat. Neither is
 	// "does not exist", and neither message may say so.
-	for _, name := range []string{"bad\x00name.md", "bad<name.md"} {
+	names := []string{"bad\x00name.md"}
+	if runtime.GOOS == "windows" {
+		// `<` is a valid name on POSIX, where the file is simply absent.
+		names = append(names, "bad<name.md")
+	}
+	for _, name := range names {
 		code, out, errOut := run("brain", "check", "file", name)
 		if code != 2 || out != "" || !strings.HasPrefix(errOut, "error: ") ||
 			strings.Contains(errOut, "no such file") {

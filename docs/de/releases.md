@@ -106,7 +106,7 @@ einem LLM erledigt der Skill `release-pr` die Schritte unten; von Hand:
    Repository-Admins durch: die App committet und taggt jedes Release, und
    ein Admin kann ein kaputtes Release von Hand reparieren. Alle anderen
    kommen nur über einen Pull Request nach `master`, mit grünen Statuschecks
-   `gate-windows` und `build-linux` (Workflow `ci`) sowie `check` (Workflow
+   `gate-windows` und `gate-linux` (Workflow `ci`) sowie `check` (Workflow
    `pr-label`) und der Freigabe seines letzten Pushs durch den Code-Owner
    (`.github/CODEOWNERS`). Die Checks fahren die Workflows und das Tor des
    Pull Requests selbst, er kann sie also grün machen; was hält, ist die

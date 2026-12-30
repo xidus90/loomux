@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -307,6 +308,10 @@ func TestEnsureFreshCannotBreakLockedStaleFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	testlock.Lock(t, lockFile)
+	if runtime.GOOS != "windows" {
+		// POSIX keeps a file from being deleted by the directory, not the file.
+		testlock.LockLink(t, lockFile)
+	}
 	built := 0
 	ask.EnsureFresh(root, "go/1", func() error { built++; return nil }, nil)
 	if built != 0 {

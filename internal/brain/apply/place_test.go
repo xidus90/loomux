@@ -461,6 +461,10 @@ func TestGateAuthorisesARegisteredExternalRegisterOnly(t *testing.T) {
 func TestGateRecognisesAnExternalRegisterByItsResolvedPath(t *testing.T) {
 	p, _ := newPlace(t)
 	code := t.TempDir()
+	// A POSIX kernel resolves `sub/..` only through a directory that exists.
+	if err := os.Mkdir(filepath.Join(code, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	p.registers = []string{filepath.Join(code, "_identities.tsv")}
 	sep := string(filepath.Separator)
 	spelled := code + sep + "sub" + sep + ".." + sep + "_identities.tsv"

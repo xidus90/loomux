@@ -51,6 +51,7 @@ func newWizardWorld(t *testing.T) *wizardWorld {
 	t.Helper()
 	local := t.TempDir()
 	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("XDG_STATE_HOME", local)
 	// The installed binary the written entries call.
 	if err := os.MkdirAll(filepath.Join(local, "loomux", "bin"), 0o755); err != nil {
 		t.Fatal(err)

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -82,11 +84,35 @@ func TestInstallReplacesAnOlderBinary(t *testing.T) {
 	}
 }
 
-func TestInstallSkipsOffWindows(t *testing.T) {
-	o := fresh(t, release("2.12.1"))
+// The binary gh downloads has no executable bit; the fetched one has to run
+// for its --version check and for the hooks after the install.
+func TestInstallRunsOnLinux(t *testing.T) {
+	f := releaseFor("2.12.1", "linux")
+	o := fresh(t, f)
 	o.GOOS = "linux"
-	if res := Install(context.Background(), o); res.Outcome != Skipped || res.Err == nil {
+	res := Install(context.Background(), o)
+	if res.Outcome != Updated || res.Version != "2.12.1" || res.Err != nil {
 		t.Fatalf("Install = %+v", res)
+	}
+	if !slices.Contains(f.patterns, "loomux_2.12.1_linux_amd64") {
+		t.Errorf("asset patterns = %v", f.patterns)
+	}
+	assertExecutable(t, Canonical(o.StateDir))
+}
+
+// assertExecutable fails unless path carries an executable bit; Windows has
+// no such bit, so the check is left out there.
+func assertExecutable(t *testing.T, path string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&0o111 == 0 {
+		t.Errorf("%s is %v, not executable", path, info.Mode())
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,6 +66,7 @@ func initWorld(t *testing.T) (string, *initSeams) {
 	t.Helper()
 	local := t.TempDir()
 	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("XDG_STATE_HOME", local)
 	t.Setenv("LOOMUX_STATE_DIR", filepath.Join(local, "loomux"))
 	home := t.TempDir()
 	t.Setenv("USERPROFILE", home)
@@ -356,7 +358,7 @@ func TestInitPresetsTheAnswersFromTheProject(t *testing.T) {
 	}
 }
 
-func TestInitChecksThePathTheEntriesCall(t *testing.T) {
+func TestInitRefusesAMovedStateDir(t *testing.T) {
 	root, s := initWorld(t)
 	moved := t.TempDir()
 	t.Setenv("LOOMUX_STATE_DIR", moved)
@@ -372,16 +374,25 @@ func TestInitChecksThePathTheEntriesCall(t *testing.T) {
 	if there(root, ".claude/settings.json") || there(root, ".githooks/pre-commit") {
 		t.Error("entries written")
 	}
-	if !strings.Contains(errOut, "LOOMUX_STATE_DIR") || !strings.Contains(errOut, `%LOCALAPPDATA%\loomux\bin\loomux.exe`) {
+	if !strings.Contains(errOut, "LOOMUX_STATE_DIR") || !strings.Contains(errOut, "XDG_STATE_HOME") ||
+		!strings.Contains(errOut, "/loomux/bin/loomux.exe") {
 		t.Errorf("stderr: %s", errOut)
 	}
 }
 
-func TestInitNeedsLocalAppData(t *testing.T) {
+// Without LOCALAPPDATA the entries still have a place to look, the platform's
+// default state directory; an init that finds the state directory there has
+// nothing to refuse.
+func TestInitInstallsWithoutLocalAppData(t *testing.T) {
 	root, _ := initWorld(t)
 	t.Setenv("LOCALAPPDATA", "")
-	code, _, errOut := run("init", "--root", root, "--yes")
-	if code != 1 || !strings.Contains(errOut, "LOOMUX_STATE_DIR") || there(root, ".claude/settings.json") {
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("LOOMUX_STATE_DIR", "")
+	replace(t, &installBinary, func(context.Context) selfupdate.Result {
+		writeAt(t, selfupdate.Canonical(config.HostStateDir()), "binary")
+		return selfupdate.Result{Outcome: selfupdate.Updated}
+	})
+	if code, _, errOut := run("init", "--root", root, "--yes"); code != 0 {
 		t.Fatalf("code %d: %s", code, errOut)
 	}
 }
@@ -719,17 +730,31 @@ func TestInitPlansAntigravityBesideClaude(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d: %s", code, errOut)
 	}
-	for _, want := range []string{
+	wants := []string{
 		"--- .claude/settings.json",
+		"--- .agents/skills/verify-until-green/SKILL.md",
+		"--- .agents/skills/brain-land/SKILL.md",
+	}
+	// agy runs the entries through cmd.exe, so only Windows gets them, and
+	// the note about its trust; elsewhere the plan says why it has none.
+	entries := []string{
 		"--- .agents/hooks.json",
 		"%LOCALAPPDATA%/loomux/bin/loomux.exe hook session-start --host antigravity --root ..",
 		"%LOCALAPPDATA%/loomux/bin/loomux.exe hook pre-tool-use --host antigravity --root ..",
 		"%LOCALAPPDATA%/loomux/bin/loomux.exe hook post-tool-use --host antigravity --root ..",
 		"%LOCALAPPDATA%/loomux/bin/loomux.exe hook stop --host antigravity --root .. --budget 270s",
-		"--- .agents/skills/verify-until-green/SKILL.md",
-		"--- .agents/skills/brain-land/SKILL.md",
-		"antigravity: .agents/hooks.json loads only in a folder agy trusts (trustedWorkspaces)",
-	} {
+	}
+	const trust = "antigravity: .agents/hooks.json loads only in a folder agy trusts (trustedWorkspaces)"
+	const skipped = "antigravity: no entries; agy runs hooks through cmd.exe, which exists on Windows only"
+	if runtime.GOOS == "windows" {
+		wants = append(wants, append(entries, trust)...)
+	} else {
+		wants = append(wants, skipped)
+		if strings.Contains(out, entries[0]) || strings.Contains(out, trust) {
+			t.Errorf("plan writes Antigravity's entries or names its trust off Windows:\n%s", out)
+		}
+	}
+	for _, want := range wants {
 		if !strings.Contains(out, want) {
 			t.Errorf("plan lacks %q:\n%s", want, out)
 		}
@@ -828,8 +853,10 @@ func TestInitRunsNoUnknownAction(t *testing.T) {
 	}
 }
 
-func TestInitFindsNoBinaryWithoutLocalAppData(t *testing.T) {
-	t.Setenv("LOCALAPPDATA", "")
+func TestInitFindsNoBinaryInAnEmptyStateDirectory(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("LOCALAPPDATA", state)
+	t.Setenv("XDG_STATE_HOME", state)
 	if binaryThere(t.TempDir(), setup.Facts{Binary: hostfile.Canonical})() {
 		t.Fatal("found a binary")
 	}
@@ -882,6 +909,7 @@ func TestBuildPilotBuildsAndSwaps(t *testing.T) {
 	t.Setenv("GOFLAGS", "")
 	local := t.TempDir()
 	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("XDG_STATE_HOME", local)
 	root := t.TempDir()
 	writeAt(t, filepath.Join(root, "go.mod"), "module example.com/pilot\n\ngo 1.21\n")
 	writeAt(t, filepath.Join(root, "cmd", "loomux", "main.go"), "package main\n\nfunc main() {}\n")
@@ -1095,7 +1123,7 @@ func TestInitOnTheCheckoutSkipsAMergeHookWithoutTheInstalledBinary(t *testing.T)
 	root, _ := checkoutWorld(t)
 	code, out, errOut := run("init", "--root", root, "--yes", "--brain=all")
 	if code != 0 || strings.Contains(out, "merge-hook: install") || there(root, ".githooks/post-merge") ||
-		!strings.Contains(out, "merge-hook: skipped; the hook calls ${LOCALAPPDATA}/loomux/bin/loomux.exe, which is not installed") {
+		!strings.Contains(out, "merge-hook: skipped; the hook calls "+filepath.Join(config.HostStateDir(), "bin", "loomux.exe")+", which is not installed") {
 		t.Fatalf("code %d: %s\n%s", code, errOut, out)
 	}
 }

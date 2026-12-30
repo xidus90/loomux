@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -404,6 +405,9 @@ func TestKeyWeDoNotManageSurvivesInsideOurOwnEntry(t *testing.T) {
 }
 
 func TestExistingPathKeepsUsersSpelling(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("backslash is a path separator only on Windows; elsewhere a backslash spelling and a slash spelling name different paths")
+	}
 	tmp := t.TempDir()
 	config := filepath.Join(tmp, "index.yml")
 	content := `collections:

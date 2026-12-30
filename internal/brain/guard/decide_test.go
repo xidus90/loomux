@@ -566,12 +566,25 @@ func TestAnUnreadableRegistryRefuses(t *testing.T) {
 		"loomux cannot read the registry, so it refuses")
 }
 
+// A registry that does not exist yet is a checkout nobody registered, and the
+// refusal says which command registers it.
+func TestAMissingRegistryNamesAreaAdd(t *testing.T) {
+	tmp := t.TempDir()
+	state := filepath.Join(tmp, "state")
+	mkdir(t, state)
+	deny(t, writeCall(filepath.Join(tmp, "x.md")), state,
+		`register this checkout with "loomux area add"`)
+}
+
 func TestABrokenRegistryRefuses(t *testing.T) {
 	tmp := t.TempDir()
 	state := filepath.Join(tmp, "state")
 	write(t, filepath.Join(state, "registry.toml"), "[[area]\nscope =")
-	deny(t, writeCall(filepath.Join(tmp, "x.md")), state,
+	reason := deny(t, writeCall(filepath.Join(tmp, "x.md")), state,
 		"loomux cannot read the registry, so it refuses")
+	if strings.Contains(reason, "area add") {
+		t.Fatalf("a broken registry is not fixed by registering: %q", reason)
+	}
 }
 
 func TestAreasDeclaredAsATableRefuse(t *testing.T) {

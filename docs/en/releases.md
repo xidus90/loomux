@@ -104,7 +104,7 @@ skill does the steps below; by hand:
    app (its App ID, not the client ID, in `actor_id`) and repository admins
    through: the app commits and tags each release, and an admin can fix a
    broken release by hand. Everyone else reaches `master` only through a
-   pull request with the status checks `gate-windows` and `build-linux`
+   pull request with the status checks `gate-windows` and `gate-linux`
    (workflow `ci`) and `check` (workflow `pr-label`) green and an approval
    by the code owner (`.github/CODEOWNERS`) of its last push. The checks run
    the pull request's own workflows and gate, so it can make them pass; the

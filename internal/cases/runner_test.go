@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -271,8 +272,12 @@ func TestRunCaseReportsAnUnreadableTreeAfter(t *testing.T) {
 }
 
 func TestNormalizeReplacesEverySpellingOfTheWorld(t *testing.T) {
-	dir := `C:\tmp\case-1`
-	data := []byte(`C:/tmp/case-1 and C:\tmp\case-1 and "C:\\tmp\\case-1"`)
+	// A POSIX directory has one spelling; the three Windows ones are the
+	// slashed, the native and the JSON-escaped.
+	dir, data := "/tmp/case-1", []byte(`/tmp/case-1 and /tmp/case-1 and "/tmp/case-1"`)
+	if runtime.GOOS == "windows" {
+		dir, data = `C:\tmp\case-1`, []byte(`C:/tmp/case-1 and C:\tmp\case-1 and "C:\\tmp\\case-1"`)
+	}
 	got := string(cases.Normalize(data, dir))
 	want := `{{WORLD}} and {{WORLD}} and "{{WORLD}}"`
 	if got != want {

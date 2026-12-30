@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -222,13 +223,26 @@ func TestRunReplacesADevelopmentBuildAtTheCanonicalPlace(t *testing.T) {
 	}
 }
 
+func TestRunUpdatesOnLinux(t *testing.T) {
+	f := releaseFor("2.8.0", "linux")
+	o := installed(t, f)
+	o.GOOS = "linux"
+	res := Run(context.Background(), o)
+	if res.Outcome != Updated || res.Version != "2.8.0" || res.Err != nil {
+		t.Fatalf("Run = %+v", res)
+	}
+	if !slices.Contains(f.patterns, "loomux_2.8.0_linux_amd64") {
+		t.Errorf("asset patterns = %v", f.patterns)
+	}
+	assertExecutable(t, Canonical(o.StateDir))
+}
+
 func TestRunSkips(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		bend func(o *Options)
 		want string
 	}{
-		{"off Windows", func(o *Options) { o.GOOS = "linux" }, "updating runs on Windows only"},
 		{"a development build elsewhere", func(o *Options) {
 			o.Version = DevVersion
 			o.Executable = filepath.Join(o.StateDir, "elsewhere.exe")

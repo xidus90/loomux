@@ -9,13 +9,13 @@ sources:
   - id: konfiguration
     resource: brain://project/loomux/docs/de/configuration.md
     doc_id: 01M47W91R50RT15H2ES8RV7TJT
-    content_hash: "sha256:0250091e11439ad18f9e4313d04708cb7786f60a70d37a8b09df68bf80e427bb"
-    revision: 56
+    content_hash: "sha256:2e8d943f052f64bd725ededdb28bbce933704fa4e010a3cb7ded1f097b018321"
+    revision: 57
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:a9ac90410d1f183450cd8b8e203ed7a19989db47f0fbbb44542fa4054ebf0341"
-    revision: 62
+    content_hash: "sha256:92a8c2780c8e90d9d211dd361be2d6e52c7536119241898181f9fbf3e0113bed"
+    revision: 63
 ---
 
 ## Die tragende Aufteilung
@@ -64,9 +64,20 @@ Stelle, die Bereichsnamen auf Pfade abbildet.
 loomux liest nur `.loomux/config.toml`; eine Datei ohne `[area]` deklariert
 keinen Bereich, und ein Verzeichnis ohne diese Datei hat keine Deklaration,
 gleich was sonst darin liegt. loomux hält die Registrierung unter
-`LOOMUX_STATE_DIR` (`%LOCALAPPDATA%\loomux`); Artefakte und
-Reconcile-Stempel liegen im selben Zustandsverzeichnis; ein zweites liest
-loomux nicht mehr.
+`LOOMUX_STATE_DIR` (Vorgabe `%LOCALAPPDATA%\loomux` unter Windows,
+`$XDG_STATE_HOME/loomux`, sonst `~/.local/state/loomux` unter Linux);
+Artefakte und Reconcile-Stempel liegen im selben Zustandsverzeichnis; ein
+zweites liest loomux nicht mehr.
+
+Das Binary, das die Hook-Einträge rufen, liegt als `bin/loomux.exe` unter
+demselben Verzeichnis (der eigene Build eines loomux-Checkouts unter
+`dev/<ordner>/`), auf jedem System unter diesem Namen. Die eingecheckten
+Host-Dateien (`.claude/settings.json`, `.mcp.json`, `.githooks/post-merge`)
+lösen es in der Shell auf — `LOCALAPPDATA`, sonst `XDG_STATE_HOME`, sonst
+`~/.local/state` — und ignorieren `LOOMUX_STATE_DIR`, denn eine eingecheckte
+Datei kann kein Verzeichnis nennen, das nur eine Maschine hat. So gilt ein
+Satz Dateien für Windows und Linux; die `.mcp.json` geht dafür über einen
+`git`-Alias, weil Claude Code einen MCP-Server ohne Shell startet.
 
 Drei Feinheiten mit Messgeschichte:
 

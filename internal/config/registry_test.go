@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -283,6 +284,63 @@ func TestElsewhereWithoutXdgItIsLocalStateBrain(t *testing.T) {
 	got := defaultStateDir("linux", stub(map[string]string{}), "/home/x")
 	if want := filepath.Join("/home/x", ".local", "state", "loomux"); got != want {
 		t.Errorf("defaultStateDir = %q, want %q", got, want)
+	}
+}
+
+func TestHostStateDirIgnoresTheStateDirOverride(t *testing.T) {
+	// The hook entries of a checked-in file resolve the platform directory
+	// only; an override that moved HostStateDir would send the binary
+	// lookups to a place the entries cannot name.
+	t.Setenv("LOOMUX_STATE_DIR", t.TempDir())
+	t.Setenv("LOCALAPPDATA", `D:\state`)
+	t.Setenv("XDG_STATE_HOME", "/state")
+	home, _ := os.UserHomeDir()
+	if want := defaultStateDir(runtime.GOOS, os.Getenv, home); HostStateDir() != want {
+		t.Errorf("HostStateDir() = %q, want %q", HostStateDir(), want)
+	}
+}
+
+func TestHostStateDirPassesTheRealHomeOn(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	home, _ := os.UserHomeDir()
+	if got := HostStateDir(); !strings.Contains(got, home) {
+		t.Errorf("HostStateDir() = %q does not sit under the home directory %q", got, home)
+	}
+}
+
+// The hook entries cannot call Go, so a shell expands the directory they
+// run the binary from. The two must name the same place on every platform,
+// or a hook looks for the binary where nothing installed it.
+func TestTheHookExpressionMatchesHostStateDir(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh on PATH to expand the expression")
+	}
+	for _, c := range []struct {
+		name string
+		goos string
+		env  map[string]string
+	}{
+		{"LOCALAPPDATA decides", "windows", map[string]string{"LOCALAPPDATA": "/local", "XDG_STATE_HOME": "/xdg", "HOME": "/h"}},
+		{"XDG_STATE_HOME decides", "linux", map[string]string{"LOCALAPPDATA": "", "XDG_STATE_HOME": "/xdg", "HOME": "/h"}},
+		{"the home decides", "linux", map[string]string{"LOCALAPPDATA": "", "XDG_STATE_HOME": "", "HOME": "/h"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cmd := exec.Command(sh, "-c", `printf %s "`+HostStateExpr+`"`)
+			cmd.Env = os.Environ()
+			for k, v := range c.env {
+				cmd.Env = append(cmd.Env, k+"="+v)
+			}
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := filepath.ToSlash(defaultStateDir(c.goos, stub(c.env), c.env["HOME"]))
+			if string(out) != want {
+				t.Errorf("the shell expands to %q, defaultStateDir answers %q", out, want)
+			}
+		})
 	}
 }
 

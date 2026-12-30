@@ -212,7 +212,7 @@ func compareMCP(c *MCPCase, actual MCPOutcome) []string {
 			c.Result.IsError, actual.IsError))
 	}
 	// An outcome case pins isError alone: its wording is loomux's own.
-	if c.Compare != CompareOutcome && c.Result.Text != actual.Text {
+	if c.Compare != CompareOutcome && !sameText([]byte(actual.Text), []byte(c.Result.Text)) {
 		mismatches = append(mismatches, fmt.Sprintf("text mismatch:\nexpected %q\ngot      %q",
 			c.Result.Text, actual.Text))
 	}

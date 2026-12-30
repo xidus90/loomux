@@ -15,8 +15,8 @@ sources:
   - id: konfiguration
     resource: brain://project/loomux/docs/de/configuration.md
     doc_id: 01M47W91R50RT15H2ES8RV7TJT
-    content_hash: "sha256:0250091e11439ad18f9e4313d04708cb7786f60a70d37a8b09df68bf80e427bb"
-    revision: 56
+    content_hash: "sha256:2e8d943f052f64bd725ededdb28bbce933704fa4e010a3cb7ded1f097b018321"
+    revision: 57
 ---
 
 **Entschieden am 24. Oktober 2026:** Option A, nur CLI, zuerst. API-Adapter

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -666,9 +667,14 @@ func TestAreaAddIsRedWhenARepositoryWriteFails(t *testing.T) {
 	cases := map[string]struct {
 		blocked string
 		says    string
+		// refusedFirst: the plan already refuses, before the registry is
+		// written. Reading a path below a file is "not a directory" off
+		// Windows, which the plan does not take for absent, and "not found"
+		// on Windows, which it does.
+		refusedFirst bool
 	}{
-		"the configuration directory is a file": {".loomux", ".loomux"},
-		"the bundle is a file":                  {"wiki", "wiki"},
+		"the configuration directory is a file": {".loomux", ".loomux", runtime.GOOS != "windows"},
+		"the bundle is a file":                  {"wiki", "wiki", false},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -681,7 +687,11 @@ func TestAreaAddIsRedWhenARepositoryWriteFails(t *testing.T) {
 			if !strings.Contains(errOut, c.says) {
 				t.Fatalf("stderr does not name %s: %q", c.says, errOut)
 			}
-			if areas, err := config.ReadRegistry(state); err != nil || len(areas) != 1 {
+			if c.refusedFirst {
+				if exists(filepath.Join(state, "registry.toml")) {
+					t.Fatal("a refused plan registered the area")
+				}
+			} else if areas, err := config.ReadRegistry(state); err != nil || len(areas) != 1 {
 				t.Fatalf("registry = %+v, %v", areas, err)
 			}
 			if len(port.Refreshed) != 0 {

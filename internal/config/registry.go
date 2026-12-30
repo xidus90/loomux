@@ -202,14 +202,29 @@ const StateDirEnv = "LOOMUX_STATE_DIR"
 // here: the explicit step is the caller's `--state-dir`, and a Go function
 // that took an argument only to hand it straight back would put the same
 // decision in two places.
-//
-// The home directory error is dropped rather than handled: the value feeds
-// defaultStateDir, which uses it only where the platform variable is missing,
-// and an empty home there yields a relative path rather than a wrong one.
 func StateDir() string {
 	if fromEnv := os.Getenv(StateDirEnv); fromEnv != "" {
 		return fromEnv
 	}
+	return HostStateDir()
+}
+
+// HostStateExpr is the shell's spelling of HostStateDir: LOCALAPPDATA, else
+// XDG_STATE_HOME, else the XDG default under the home, with loomux below. A
+// hook file is checked in and read on every platform, so an entry cannot name
+// one directory; the shell resolves it where the hook runs.
+const HostStateExpr = `${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux`
+
+// HostStateDir is the directory the hook entries of a host file resolve in
+// the shell (HostStateExpr): the platform default, never LOOMUX_STATE_DIR.
+// The entries live in a checked-in file read on every platform, so they can
+// only name the directory every machine agrees on; the binary they run, and
+// the checkout copy beside it, sit under it.
+//
+// The home directory error is dropped rather than handled: the value feeds
+// defaultStateDir, which uses it only where the platform variable is missing,
+// and an empty home there yields a relative path rather than a wrong one.
+func HostStateDir() string {
 	home, _ := os.UserHomeDir()
 	return defaultStateDir(runtime.GOOS, os.Getenv, home)
 }

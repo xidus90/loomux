@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/xidus90/loomux/internal/config/schema"
+	"github.com/xidus90/loomux/internal/setup/hostfile"
 )
 
 // executed runs Execute over a synthetic plan in a throwaway project and
@@ -98,6 +99,12 @@ func TestNotesNameAModuleSwitchedOffWithoutAConfiguration(t *testing.T) {
 	c.Parts["config"] = true
 	if notes := Notes(Facts{Checkout: true}, c, Plan{}); len(notes) != 0 {
 		t.Errorf("config on: notes = %v", notes)
+	}
+}
+
+func TestNotCheckoutNamesTheStateDirOfEveryPlatform(t *testing.T) {
+	if !strings.Contains(NotCheckout, hostfile.StateExpr+"/dev/") {
+		t.Errorf("NotCheckout = %q", NotCheckout)
 	}
 }
 

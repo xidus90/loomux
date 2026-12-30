@@ -961,6 +961,17 @@ reports which of the six events are installed):
 | `SubagentStart` | `loomux hook subagent-start --host claude --root "${CLAUDE_PROJECT_DIR}"` | 30 |
 | `SubagentStop` | `loomux hook subagent-stop --host claude --root "${CLAUDE_PROJECT_DIR}"` | 30 |
 
+`loomux` stands for the program path every entry carries,
+`"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/bin/loomux.exe"`:
+the shell that runs the hook takes `LOCALAPPDATA`, which Windows always sets,
+else `XDG_STATE_HOME`, else `~/.local/state`, so the one checked-in file works
+on Windows and on Linux. A checkout of loomux calls the copy of its own build,
+`…/loomux/dev/$(basename "${CLAUDE_PROJECT_DIR}")/loomux.exe`. A clone without
+the binary does not block: the shell ends with 127, and Claude Code refuses a
+tool call only on exit 2. `loomux status` reports such an entry as `[!!]`, and
+`loomux init` rewrites the older form `"${LOCALAPPDATA}/loomux/…"`, which
+points at nothing on Linux.
+
 This repository runs them through its tracked `.claude/settings.json`,
 next to its other five hook commands: `session-start` and `worktree link` on
 `SessionStart`, `worktree unlink` on `SessionEnd` (section 9),
@@ -981,7 +992,9 @@ expands `%LOCALAPPDATA%` but not `${LOCALAPPDATA}`, and breaks a quoted
 program path; `..` is the project root, since agy runs a hook from
 `.agents/`. `PreInvocation` and `Stop` take a flat list of handlers: agy
 1.2.11 refuses the whole file when either holds a `{"hooks": […]}` block
-(`internal/setup/hostfile/table.go`).
+(`internal/setup/hostfile/table.go`). Because agy runs them through
+`cmd.exe`, Antigravity's entries exist on Windows only; off Windows `init`
+writes none.
 
 ### `session-start`
 

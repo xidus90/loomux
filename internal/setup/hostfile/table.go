@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/xidus90/loomux/internal/config"
 	"github.com/xidus90/loomux/internal/hosts"
 	"github.com/xidus90/loomux/internal/shellwords"
 )
@@ -19,12 +20,16 @@ type Entry struct {
 	Flat                    bool
 }
 
+// StateExpr is the shell's spelling of config.HostStateDir, which the hook
+// entries carry instead of one directory.
+const StateExpr = config.HostStateExpr
+
 // Canonical and Checkout are the two binaries an entry may call. Checkout is
-// the copy of a loomux checkout's own build under LOCALAPPDATA, one folder
-// per checkout (swap.DevDir): a binary inside the checkout inherits any
-// integrity label set on it, and a Low one cannot write outside it.
-const Canonical = `"${LOCALAPPDATA}/loomux/bin/loomux.exe"`
-const Checkout = `"${LOCALAPPDATA}/loomux/dev/$(basename "${CLAUDE_PROJECT_DIR}")/loomux.exe"`
+// the copy of a loomux checkout's own build under the state directory, one
+// folder per checkout (swap.DevDir): a binary inside the checkout inherits
+// any integrity label set on it, and a Low one cannot write outside it.
+const Canonical = `"` + StateExpr + `/bin/loomux.exe"`
+const Checkout = `"` + StateExpr + `/dev/$(basename "${CLAUDE_PROJECT_DIR}")/loomux.exe"`
 
 // AntigravityBinary is the installed binary in the form Antigravity's hook
 // entries call it. agy (measured with 1.2.8 on 2026-09-24) runs a hook
@@ -35,9 +40,10 @@ const AntigravityBinary = "%LOCALAPPDATA%/loomux/bin/loomux.exe"
 
 // Entries are the hooks loomux installs for host. Claude's call binary;
 // Antigravity's always call AntigravityBinary, also in a checkout, because
-// ${CLAUDE_PROJECT_DIR} means nothing to agy. A host without a hook file
-// gets none.
-func Entries(host hosts.Host, binary string) []Entry {
+// ${CLAUDE_PROJECT_DIR} means nothing to agy, and agy runs them through
+// cmd.exe, so on any goos but "windows" it gets none. A host without a hook
+// file gets none.
+func Entries(host hosts.Host, binary string, goos string) []Entry {
 	switch host {
 	case hosts.HostClaude:
 		root := ` --root "${CLAUDE_PROJECT_DIR}"`
@@ -73,6 +79,9 @@ func Entries(host hosts.Host, binary string) []Entry {
 			{Event: "FileChanged", Matcher: "_identities.tsv|.loomux/no-verify", Command: hook("file-changed"), Timeout: 10},
 		}
 	case hosts.HostAntigravity:
+		if goos != "windows" {
+			return nil
+		}
 		// agy runs a hook from .agents/, one below the project root. Its
 		// PreInvocation and Stop take a flat list of handlers: agy 1.2.11
 		// refuses the whole file when either holds a {"hooks": [...]} block
@@ -120,7 +129,7 @@ func container(host hosts.Host) string {
 // any directory and in any case, is loomux or loomux.exe. That is the whole
 // mark of an entry of ours; the file carries no owner key.
 func Owned(command string) bool {
-	name := strings.ToLower(filepath.Base(firstWord(command)))
+	name := strings.ToLower(filepath.Base(shellwords.Program(command)))
 	return name == "loomux" || name == "loomux.exe"
 }
 
@@ -137,16 +146,4 @@ func hookEventOf(command string) string {
 		}
 	}
 	return ""
-}
-
-// firstWord is the program of command with every backslash turned into a
-// slash, or "" when command has no words or does not parse. Backslashes are
-// doubled before the split so a Windows path survives it instead of being
-// read as escapes.
-func firstWord(command string) string {
-	words, err := shellwords.Split(strings.ReplaceAll(command, `\`, `\\`))
-	if err != nil || len(words) == 0 {
-		return ""
-	}
-	return strings.ReplaceAll(words[0], `\`, "/")
 }

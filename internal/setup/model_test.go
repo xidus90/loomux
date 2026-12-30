@@ -53,6 +53,21 @@ func useOllama(t *testing.T, o *fakeOllama, err error) {
 // No test of this package may reach an Ollama of the machine: every client
 // is one that holds the model, unless a test says otherwise.
 func TestMain(m *testing.M) {
+	// The test binary doubles as the loomux the MCP alias runs
+	// (TestTheMCPAliasRunsTheInstalledBinary).
+	if os.Getenv("LOOMUX_FAKE_MCP") == "1" {
+		wd, _ := os.Getwd()
+		var leaked []string
+		for _, name := range []string{"GIT_DIR", "GIT_PREFIX", "GIT_CONFIG_PARAMETERS"} {
+			if _, ok := os.LookupEnv(name); ok {
+				leaked = append(leaked, name)
+			}
+		}
+		fmt.Println("fake " + strings.Join(os.Args[1:], " "))
+		fmt.Println("cwd " + wd)
+		fmt.Println("leaked " + strings.Join(leaked, ","))
+		os.Exit(0)
+	}
 	newOllama = func(config.ModelSettings) (ollama, error) { return &fakeOllama{has: true}, nil }
 	os.Exit(m.Run())
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/xidus90/loomux/internal/config"
 	"github.com/xidus90/loomux/internal/lock"
 	"github.com/xidus90/loomux/internal/pathkey"
+	"github.com/xidus90/loomux/internal/setup/hostfile"
 )
 
 // Git runs git in dir and returns its trimmed stdout.
@@ -64,7 +65,7 @@ func HookText() string {
 		"# It runs inside git merge: it may not block, fail or print. Which repository\n" +
 		"# and branch count is decided by `loomux merge-hook record` from the registry,\n" +
 		"# so nothing of this machine is baked in and the file may be checked in.\n" +
-		"\"${LOCALAPPDATA}/loomux/bin/loomux.exe\" merge-hook record >/dev/null 2>&1\n" +
+		hostfile.Canonical + " merge-hook record >/dev/null 2>&1\n" +
 		"exit 0\n"
 }
 
@@ -360,6 +361,14 @@ func isOurs(hook string) bool {
 // reference wrote.
 func OwnsHook(data []byte) bool {
 	return bytes.Contains(data, []byte(HookMarker)) || bytes.Contains(data, []byte(referenceMarker))
+}
+
+// HookCurrent reports whether data is one of our hooks that calls the binary
+// the way HookText does. An earlier text that named the Windows variable
+// alone is ours (OwnsHook) but not current: install rewrites it.
+func HookCurrent(data []byte) bool {
+	return bytes.Contains(data, []byte(HookMarker)) &&
+		bytes.Contains(data, []byte(hostfile.Canonical+" merge-hook record"))
 }
 
 // sameFile says whether a and b name one file, by identity rather than

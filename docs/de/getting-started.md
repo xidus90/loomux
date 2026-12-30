@@ -16,7 +16,7 @@ Dieser Befehl:
 1. Erkennt vorhandene Coding-Agenten in deinem Arbeitsbereich (`.claude/` → Claude Code, `.agents/hooks.json`, `.agents/skills/` oder `GEMINI.md` → Antigravity).
 2. Fragt je Modul (`hooks`, `brain`, `graph`) `all`, `each` oder `none` und dann die Commit-Sprache.
 3. Zeigt jede Änderung als Diff — `.loomux/config.toml` (Module, Commit-Sprache, Policy-Regeln des Stacks; die Prüfketten kommen aus den Presets), `.gitignore`, Hook-Einträge der Agenten, Git-Hooks, Skills — und schreibt nur, was du bestätigst.
-4. Legt das neueste Release nach `%LOCALAPPDATA%\loomux\bin\loomux.exe`, das die Hook-Einträge rufen, wenn dort noch keines liegt (nur unter Windows; siehe [loomux installieren](install.md)).
+4. Legt das neueste Release nach `<zustand>/bin/loomux.exe`, das die Hook-Einträge rufen, wenn dort noch keines liegt: `%LOCALAPPDATA%\loomux\bin\loomux.exe` unter Windows, `$XDG_STATE_HOME/loomux/bin/loomux.exe` (sonst `~/.local/state/loomux/bin/loomux.exe`) unter Linux (siehe [loomux installieren](install.md)).
 
 Alle Teile, Flags und Exit-Codes stehen in der [CLI-Referenz](cli-reference.md#11-projekt-einrichten-loomux-init).
 
@@ -90,8 +90,10 @@ Detected Stacks: [go]
 
 > [!NOTE]
 > Die Schreibschranke öffnet die Bäume, die in der globalen Registry stehen
-> (`%LOCALAPPDATA%\loomux\registry.toml`), dazu einige weitere Orte wie das
-> Gedächtnis der Agenten und das Scratchpad der Sitzung. Ein verknüpfter Git-Worktree
+> (`registry.toml` im Zustandsverzeichnis: `%LOCALAPPDATA%\loomux` unter Windows,
+> `~/.local/state/loomux` unter Linux), dazu einige weitere Orte wie das
+> Gedächtnis der Agenten und das Scratchpad der Sitzung. Ohne Registry nennt die
+> Ablehnung `loomux area add`. Ein verknüpfter Git-Worktree
 > eines Repos, das mit `workspace = true` registriert ist, zählt zu diesem Repo und
 > braucht keinen eigenen Eintrag; die Schranke erkennt den Worktree an Gits eigenen
 > Worktree-Dateien, ohne dafür einen `git`-Prozess zu starten. Ein ohne
@@ -104,7 +106,7 @@ Detected Stacks: [go]
 `loomux init` schreibt die Hook-Einträge der Hosts, die es erkennt (Schritt 1). Dieser Abschnitt zeigt sie und wie du einen MCP-Client anbindest.
 
 ### Claude Code
-`loomux init` schreibt diese Einträge in `.claude/settings.json` und ruft das Binary über seinen Pfad auf (`"${LOCALAPPDATA}/loomux/bin/loomux.exe"`); hier stehen sie mit `loomux`. `loomux status` nennt, was fehlt. Die sechs Einträge, mit den Fristen, die `init` schreibt:
+`loomux init` schreibt diese Einträge in `.claude/settings.json` und ruft das Binary über seinen Pfad auf (`"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/bin/loomux.exe"`, den die Shell unter Windows und Linux gleichermaßen auflöst, die Datei ist also auf beiden dieselbe); hier stehen sie mit `loomux`. `loomux status` nennt, was fehlt, und markiert einen Eintrag, dessen Binary fehlt oder nicht ausführbar ist, mit `[!!]`. Die sechs Einträge, mit den Fristen, die `init` schreibt:
 ```json
 {
   "hooks": {
@@ -128,7 +130,7 @@ Detected Stacks: [go]
 Versucht Claude Code ein `Write`, `Edit` oder einen Shell-Befehl auszuführen, prüft der Wächter ihn gegen die Regeln, innerhalb eines Budgets von **35 ms**. Verweigert eine Regel die Aktion, wird sie mit Exit-Code 2 blockiert und die Begründung erscheint direkt im Chat des Agenten.
 
 ### Google Antigravity
-Für Antigravity werden die Hooks in `.agents/hooks.json` eingetragen:
+Für Antigravity werden die Hooks in `.agents/hooks.json` eingetragen (nur unter Windows: `agy` startet sie über `cmd.exe`, daher schreibt `loomux init` außerhalb von Windows keine):
 ```json
 {
   "loomux": {
@@ -158,8 +160,11 @@ Oder binde die stdio-Brücke direkt in deine Cursor MCP-Konfiguration ein:
 }
 ```
 Für Claude Code schreibt `loomux init` diesen Eintrag in `.mcp.json`, und zwar
-als `${LOCALAPPDATA}/loomux/bin/loomux.exe`, das Claude Code auflöst; für einen
-anderen Client den Pfad in der Form angeben, die er liest.
+als Aufruf von `git` mit einem Inline-Alias, der das Zustandsverzeichnis auflöst
+und `<zustand>/bin/loomux.exe` startet: Claude Code startet einen MCP-Server ohne
+Shell und verschachtelt `${…}` nicht, also läuft die Suche im `sh` von `git`, und
+dieselbe Datei gilt unter Windows und Linux. Für einen anderen Client den Pfad in
+der Form angeben, die er liest.
 
 ---
 
@@ -180,7 +185,7 @@ liegen, steht unter
 [Wo was liegt](configuration.md#4-wo-was-liegt).
 
 ### Der Registry-Eintrag
-`%LOCALAPPDATA%\loomux\registry.toml`, eine `[[area]]`-Tabelle je Bereich:
+`registry.toml` im Zustandsverzeichnis (`%LOCALAPPDATA%\loomux` unter Windows, `~/.local/state/loomux` unter Linux), eine `[[area]]`-Tabelle je Bereich:
 
 ```toml
 [[area]]

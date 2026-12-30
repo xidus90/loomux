@@ -2,7 +2,7 @@
 type: Topic
 title: Der Code-Graph
 description: Wie loomux Symbole und Kanten ohne Modell aus dem Quelltext zieht, Treffer mit Personalized PageRank ordnet und den Blast-Radius einer Änderung berechnet.
-open_conflicts: 0
+open_conflicts: 1
 realization: in_progress
 sources:
   - id: architektur
@@ -13,8 +13,8 @@ sources:
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:a9ac90410d1f183450cd8b8e203ed7a19989db47f0fbbb44542fa4054ebf0341"
-    revision: 62
+    content_hash: "sha256:92a8c2780c8e90d9d211dd361be2d6e52c7536119241898181f9fbf3e0113bed"
+    revision: 63
 ---
 
 ## Wofür
@@ -883,6 +883,11 @@ stehen in `docs/de/cli-reference.md` unter `loomux ui` und `loomux reindex`.
 Kein Gegenstück zum Cloud-Brain des Vorbilds, keine Telemetrie, kein `upgrade`-Befehl: das
 Wissen ist lokal ([Architektur-Grundsätze](architektur-grundsaetze.md)), und
 das Binary kommt über die üblichen Wege.
+
+> [!conflict] Gibt es einen `upgrade`-Befehl?
+> [Dieser Absatz](code-graph.md) sagt: kein `upgrade`-Befehl.
+> Die [CLI-Referenz](../../de/cli-reference.md) beschreibt `loomux upgrade`.
+> Beide Stände bleiben stehen. Entscheidung offen.
 
 ## Was offen ist
 

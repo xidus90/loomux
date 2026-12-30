@@ -1433,7 +1433,7 @@ für jeden Nutzer, ohne Eintrag in der Registry:
 | Wo | offen ist, unterhalb von |
 |---|---|
 | Memory von Claude Code | `$CLAUDE_CONFIG_DIR/projects/<projekt>/memory/`, sonst `~/.claude/projects/<projekt>/memory/` |
-| Scratchpad einer Claude-Code-Sitzung | `<temp>/claude/<projekt>/<sitzung>/scratchpad/` |
+| Scratchpad einer Claude-Code-Sitzung | `<temp>/claude/<projekt>/<sitzung>/scratchpad/`, unter Linux auch `<temp>/claude-<uid>/<projekt>/<sitzung>/scratchpad/` des Nutzers, der den Wächter ausführt, nie der Ordner eines anderen Nutzers; ein Basisordner, der ein Link ist oder einem anderen Nutzer gehört, zählt nicht (das Temp-Verzeichnis ist für alle beschreibbar) |
 | Memory von Antigravity | `~/.gemini/{antigravity,antigravity-cli,antigravity-ide}/knowledge/` und `…/brain/<gesprächs-id>/` |
 
 - Ein Aufruf, der nur dorthin schreibt, geht auch durch, wenn die Registry
@@ -1491,6 +1491,7 @@ files = ["C:/Users/ich/.claude/AGENT_LEARNINGS.md"]
 Eine Ablehnung mit `lies outside every writable tree` nennt, wo geschrieben
 werden darf: die erlaubten Bäume, danach das Scratchpad der Sitzung, die
 Dateien, die `open.toml` öffnet, und die Memory-Bäume, sofern sie sich
-benennen lassen.
+benennen lassen. Gibt es gar keine Registry, sagt die Ablehnung, dass sie sie
+nicht lesen kann, und endet mit `register this checkout with "loomux area add"`.
 
 ← [Ersteinrichtung](getting-started.md) · [Übersicht](README.md)

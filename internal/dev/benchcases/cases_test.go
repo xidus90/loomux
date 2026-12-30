@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/xidus90/loomux/internal/setup/hostfile"
 )
 
 const oldSettings = `{
@@ -354,5 +356,39 @@ func TestBuildLeavesOtherDollarFormsAlone(t *testing.T) {
 	}
 	if got := cases[0].Steps[0].Argv; !reflect.DeepEqual(got, []string{"x", "$HOME", "${A:-b}", "${}"}) {
 		t.Errorf("argv = %q", got)
+	}
+}
+
+// The program path the host entries carry is the state expression; the
+// measured case runs the file it names on this machine, as the shell would
+// resolve it.
+func TestBuildResolvesTheStateExpressionToTheRealFile(t *testing.T) {
+	for name, c := range map[string]struct {
+		command string
+		env     map[string]string
+		want    string
+	}{
+		"canonical, LOCALAPPDATA":   {hostfile.Canonical, map[string]string{"LOCALAPPDATA": "/l", "XDG_STATE_HOME": "/x", "HOME": "/h"}, "/l/loomux/bin/loomux.exe"},
+		"canonical, XDG_STATE_HOME": {hostfile.Canonical, map[string]string{"LOCALAPPDATA": "", "XDG_STATE_HOME": "/x", "HOME": "/h"}, "/x/loomux/bin/loomux.exe"},
+		"canonical, the home":       {hostfile.Canonical, map[string]string{"HOME": "/h"}, "/h/.local/state/loomux/bin/loomux.exe"},
+		"checkout":                  {hostfile.Checkout, map[string]string{"LOCALAPPDATA": "/l"}, "/l/loomux/dev/proj/loomux.exe"},
+	} {
+		settings, err := json.Marshal(map[string]any{"hooks": map[string]any{"Stop": []any{
+			map[string]any{"hooks": []any{map[string]any{"command": c.command + " hook stop"}}}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cases, _, err := Build(settings, "/r/proj", "/r/proj/a.md", "/o", envOf(c.env))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := cases[0].Steps[0].Argv; !reflect.DeepEqual(got, []string{c.want, "hook", "stop"}) {
+			t.Errorf("%s: argv = %q, want %q first", name, got, c.want)
+		}
+	}
+	// No variable names a place: the same refusal as for any unset variable.
+	settings := `{"hooks": {"Stop": [{"hooks": [{"command": "` + strings.ReplaceAll(hostfile.Canonical, `"`, `\"`) + ` hook stop"}]}]}}`
+	if _, _, err := Build([]byte(settings), "/r", "/r/a.md", "/o", noEnv); err == nil || !strings.Contains(err.Error(), "${HOME}") {
+		t.Errorf("err = %v", err)
 	}
 }

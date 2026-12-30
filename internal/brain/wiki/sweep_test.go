@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +101,12 @@ func TestTheSweepAnswersWhatLintPyAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := strings.ReplaceAll(string(golden), "{{BASE}}", AbsoluteClean(base))
+	if runtime.GOOS != "windows" {
+		// The recording is Windows': its paths continue below the base with
+		// backslashes, where these are written with slashes.
+		below := regexp.MustCompile(regexp.QuoteMeta(AbsoluteClean(base)) + `[^\s,]*`)
+		want = below.ReplaceAllStringFunc(want, func(path string) string { return strings.ReplaceAll(path, `\`, "/") })
+	}
 	pyYAML := "while parsing a flow sequence\n  in \"<unicode string>\", line 1, column 7:\n    type: [unclosed\n" +
 		"          ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<unicode string>\", line 1, column 16:\n" +
 		"    type: [unclosed\n                   ^\n"
@@ -160,25 +168,36 @@ func TestACatalogThatIsADirectoryLinksNothing(t *testing.T) {
 func TestAbsoluteCleanFallsBackToTheCleanPath(t *testing.T) {
 	// Abs refuses a name Windows could never open; the lexical answer is
 	// then all there is.
+	if runtime.GOOS != "windows" {
+		t.Skip("filepath.Abs refuses a NUL name on Windows only; a POSIX path may carry any other byte, and Abs fails there only without a working directory")
+	}
 	if got := AbsoluteClean("a/../b\x00"); got != filepath.Clean("a/../b\x00") {
 		t.Fatalf("AbsoluteClean = %q", got)
 	}
 }
 
 func TestAWikiTargetTakesAnyLinkBelowIt(t *testing.T) {
+	// Case folds and parts split on every platform; a backslash separates
+	// parts on Windows only, so that spelling runs there alone.
+	spellings := []func(string) string{func(p string) string { return p }}
+	if runtime.GOOS == "windows" {
+		spellings = append(spellings, func(p string) string { return strings.ReplaceAll(p, "/", `\`) })
+	}
 	for _, c := range []struct {
 		link, target string
 		want         bool
 	}{
-		{`C:\v\Wiki\p.md`, `C:\v\wiki`, true},
-		{`C:\v\wiki`, `C:\v\wiki`, true},
-		{`C:\v\wiki-old\p.md`, `C:\v\wiki`, false},
-		{`C:\v`, `C:\v\wiki`, false},
-		{`C:\v\Hub\Q.md`, `C:\v\hub\q.md`, true},
-		{`C:\v\hub\q.md\deeper.md`, `C:\v\hub\q.md`, false},
+		{"C:/v/Wiki/p.md", "C:/v/wiki", true},
+		{"C:/v/wiki", "C:/v/wiki", true},
+		{"C:/v/wiki-old/p.md", "C:/v/wiki", false},
+		{"C:/v", "C:/v/wiki", false},
+		{"C:/v/Hub/Q.md", "C:/v/hub/q.md", true},
+		{"C:/v/hub/q.md/deeper.md", "C:/v/hub/q.md", false},
 	} {
-		if got := LinkNames(c.link, c.target); got != c.want {
-			t.Errorf("LinkNames(%q, %q) = %v", c.link, c.target, got)
+		for _, spell := range spellings {
+			if got := LinkNames(spell(c.link), spell(c.target)); got != c.want {
+				t.Errorf("LinkNames(%q, %q) = %v", spell(c.link), spell(c.target), got)
+			}
 		}
 	}
 }

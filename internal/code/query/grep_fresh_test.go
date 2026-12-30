@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -442,7 +443,16 @@ func TestGrepFlagWithoutRecordRebuildsWithTheDefault(t *testing.T) {
 	if _, _, err := Grep(root, "zzzUniqueWord", GrepOptions{MaxFilesize: &limit}); err != nil {
 		t.Fatal(err)
 	}
-	want := corpus.CanonicalSettings(corpus.DefaultMaxFilesize, true)
+	// core.ignorecase is git's answer for the repository: true on a case-folding
+	// file system such as the Windows default, false elsewhere.
+	rules, _, err := corpus.Load(root)
+	if err != nil || rules == nil {
+		t.Fatalf("rules: %v", err)
+	}
+	if runtime.GOOS == "windows" && !rules.IgnoreCase() {
+		t.Fatal("git on Windows should report core.ignorecase true")
+	}
+	want := corpus.CanonicalSettings(corpus.DefaultMaxFilesize, rules.IgnoreCase())
 	if got := recordSettings(t, root); !bytes.Equal(got, want) {
 		t.Fatalf("record settings = %s, want the default %s", got, want)
 	}

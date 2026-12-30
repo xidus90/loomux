@@ -37,11 +37,10 @@ jobs:
       - run: sh ci/gate.sh
       - run: go build -o bin/loomux.exe ./cmd/loomux
       - run: sh ci/smoke.sh bin/loomux.exe
-  # Linux does not run the test gate: several tests and the coverage of
-  # about 33 functions are bound to Windows, so the gate can only pass there.
-  # This leg keeps the Linux build honest with vet, a build and the smoke test.
-  # child's process group arm only runs here, so its tests run here too.
-  build-linux:
+  # Linux runs vet, the tests, a build and the smoke test. The 100% coverage
+  # rule stays at the Windows gate: several functions and their tests are
+  # bound to one platform, so the full figure exists only there.
+  gate-linux:
     needs: pick
     runs-on: ${{ fromJSON(needs.pick.outputs.linux) }}
     steps:
@@ -53,6 +52,6 @@ jobs:
           # them as an Actions cache would pack the whole local build cache.
           cache: false
       - run: go vet ./...
-      - run: go test ./internal/child/...
+      - run: go test ./...
       - run: go build -o bin/loomux.exe ./cmd/loomux
       - run: sh ci/smoke.sh bin/loomux.exe

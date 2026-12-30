@@ -44,6 +44,10 @@ func fetch(ctx context.Context, o Options, tag, dir string) error {
 		return err
 	}
 	path := filepath.Join(tmp, asset)
+	// gh leaves the download without an executable bit; the version check
+	// below runs it, and so do the hooks once it is in place. A refusal is
+	// not handled here: the check then fails to start the file and says so.
+	_ = os.Chmod(path, 0o755)
 	out, err := call(ctx, o.Run, path, "--version")
 	if err != nil {
 		return fmt.Errorf("run downloaded binary: %w", err)

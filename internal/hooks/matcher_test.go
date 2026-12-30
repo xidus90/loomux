@@ -15,7 +15,7 @@ import (
 func TestEveryCommandToolIsInAPreToolUseMatcher(t *testing.T) {
 	var matched []string
 	for _, host := range []hosts.Host{hosts.HostClaude, hosts.HostAntigravity, hosts.HostDsh} {
-		for _, entry := range hostfile.Entries(host, hostfile.Checkout) {
+		for _, entry := range hostfile.Entries(host, hostfile.Checkout, "windows") {
 			if entry.Event == "PreToolUse" {
 				matched = append(matched, strings.Split(entry.Matcher, "|")...)
 			}

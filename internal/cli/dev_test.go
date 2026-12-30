@@ -44,6 +44,7 @@ func TestDevRefusesAnUnknownSubcommand(t *testing.T) {
 func TestDevSwapBinaryInstallsOutsideTheCheckoutToo(t *testing.T) {
 	local := t.TempDir()
 	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("XDG_STATE_HOME", local)
 	dir := t.TempDir()
 	root := filepath.Join(t.TempDir(), "my-worktree")
 	os.WriteFile(filepath.Join(dir, "loomux.new.exe"), []byte("x"), 0o755)
@@ -61,6 +62,7 @@ func TestDevSwapBinaryKeepsTheFirstSwapWhenTheSecondFails(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "file")
 	os.WriteFile(blocker, nil, 0o644)
 	t.Setenv("LOCALAPPDATA", blocker)
+	t.Setenv("XDG_STATE_HOME", blocker)
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "loomux.new.exe"), []byte("x"), 0o755)
 	code, _, errOut := run("dev", "swap-binary", "--dir", dir)
@@ -71,6 +73,7 @@ func TestDevSwapBinaryKeepsTheFirstSwapWhenTheSecondFails(t *testing.T) {
 
 func TestDevSwapBinary(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", "")
+	t.Setenv("XDG_STATE_HOME", "")
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "loomux.new.exe"), []byte("x"), 0o755)
 	if code, _, errOut := run("dev", "swap-binary", "--dir", dir); code != 0 {
