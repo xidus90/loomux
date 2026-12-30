@@ -9,13 +9,13 @@ sources:
   - id: konfiguration
     resource: brain://project/loomux/docs/de/configuration.md
     doc_id: 01M47W91R50RT15H2ES8RV7TJT
-    content_hash: "sha256:0250091e11439ad18f9e4313d04708cb7786f60a70d37a8b09df68bf80e427bb"
-    revision: 56
+    content_hash: "sha256:2e8d943f052f64bd725ededdb28bbce933704fa4e010a3cb7ded1f097b018321"
+    revision: 57
   - id: hooks
     resource: brain://project/loomux/docs/de/hooks.md
     doc_id: 01M47W91R5H3G1QSXZV5C17HS9
-    content_hash: "sha256:a563b8542f2fc096713d352a0526b88640d237a964627c0ce28ed89128558b6e"
-    revision: 22
+    content_hash: "sha256:c61a4708bdbc74497d55e1b621110d45a28ade94642c26995e38408a221ddf6f"
+    revision: 23
   - id: benchmarks
     resource: brain://project/loomux/docs/de/benchmarks.md
     doc_id: 01M47W91R5MPENKN7N34H6QTNT
@@ -78,9 +78,13 @@ in fester Folge:
    dort liest die Schranke ihre eigenen Grenzen.
 2. **Eine Datei mit mehr als einem Link** wird nicht geschrieben (siehe
    [Hardlinks](#hardlinks)).
-3. **Offene Ziele** — Memory der Agenten, Scratchpad der Sitzung, die Dateien
-   aus `open.toml` — gehen durch, bevor die Registry gelesen wird.
-4. **Die Registry**; ist sie unlesbar, verweigert jeder weitere Write.
+3. **Offene Ziele** — Memory der Agenten, Scratchpad der Sitzung
+   (`<temp>/claude/…`, unter Linux auch `<temp>/claude-<uid>/…` des Nutzers,
+   der den Wächter ausführt), die Dateien aus `open.toml` — gehen durch, bevor
+   die Registry gelesen wird.
+4. **Die Registry**; ist sie unlesbar, verweigert jeder weitere Write. Fehlt
+   sie ganz, hängt die Ablehnung `register this checkout with "loomux area
+   add"` an.
 5. **Schreibgeschützte Zonen** schlagen jede umgebende beschreibbare Wurzel.
 6. **Die Allow-List:** was unter keiner Wurzel liegt, wird verweigert, außer
    einem `proposal.md` im Prüfzentrum.

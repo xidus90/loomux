@@ -1496,7 +1496,7 @@ user and without a registry entry:
 | Where | Open below |
 |---|---|
 | Claude Code memory | `$CLAUDE_CONFIG_DIR/projects/<project>/memory/`, else `~/.claude/projects/<project>/memory/` |
-| Claude Code session scratchpad | `<temp>/claude/<project>/<session>/scratchpad/` |
+| Claude Code session scratchpad | `<temp>/claude/<project>/<session>/scratchpad/`, and on Linux also `<temp>/claude-<uid>/<project>/<session>/scratchpad/` for the user running the guard, never another user's folder; a base that is a link, or a folder of another user, is none (the temp directory is writable by everyone) |
 | Antigravity memory | `~/.gemini/{antigravity,antigravity-cli,antigravity-ide}/knowledge/` and `…/brain/<conversation-id>/` |
 
 - A call that writes only there passes even when the registry cannot be read.
@@ -1545,6 +1545,8 @@ files = ["C:/Users/me/.claude/AGENT_LEARNINGS.md"]
 
 A refusal that reads `lies outside every writable tree` lists where writing is
 allowed: the permitted trees, then the session scratchpad, the files
-`open.toml` opens and the memory trees, wherever they can be named.
+`open.toml` opens and the memory trees, wherever they can be named. When
+there is no registry at all, the refusal says that it cannot read it and ends
+with `register this checkout with "loomux area add"`.
 
 ← [First-time setup](getting-started.md) · [Overview](README.md)

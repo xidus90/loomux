@@ -8,8 +8,8 @@ sources:
   - id: cli-referenz
     resource: brain://project/loomux/docs/de/cli-reference.md
     doc_id: 01M47W91R5FRSPN6BE643656ZE
-    content_hash: "sha256:a9ac90410d1f183450cd8b8e203ed7a19989db47f0fbbb44542fa4054ebf0341"
-    revision: 62
+    content_hash: "sha256:92a8c2780c8e90d9d211dd361be2d6e52c7536119241898181f9fbf3e0113bed"
+    revision: 63
 ---
 
 Die Pflegeschicht ist mit **Stufe 3** gebaut,
@@ -167,7 +167,11 @@ Die Leseseite gibt es seit 3a: `reconcile` liest das Ereignisprotokoll unter
 Git-Hook, bringt seit 4a-2 `loomux merge-hook install`. Aktiviert wird er je
 Repo, nie global — ein Werkzeug, das ungefragt in fremde Git-Hooks schreibt,
 wird einmal benutzt. Die Einwilligung steht als `[maintenance]` (`on_merge`,
-`branch`) in der Erklärung des Bereichs; `loomux merge-hook` liest sie.
+`branch`) in der Erklärung des Bereichs; `loomux merge-hook` liest sie. Der
+Hook ruft das Binary über denselben Shell-Ausdruck wie die Hook-Einträge
+(Statusverzeichnis in der Shell aufgelöst), die Datei gilt also unter Windows
+und Linux; `install` ersetzt einen älteren Text, der nur `${LOCALAPPDATA}`
+nannte.
 
 ## Protokolle
 

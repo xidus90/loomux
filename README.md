@@ -10,7 +10,7 @@ Claude Code and Antigravity work with loomux through hooks: every write through 
 - **Fast guard.** The guard decides within a budget of 35 ms.
 - **Tested per function.** 100 % test coverage per function; an exemption needs a reason in the code.
 - **No telemetry.** loomux itself goes online only for updates through `gh`, for the `git ls-remote origin` of the subagent hooks, and on explicit commands. The check tools its lanes run (`uvx`, `npx`, `uv run --with`) may download packages on their own.
-- **Windows first.** Binaries for Linux and macOS exist, but testing happens on Windows; hook setup and self-update are Windows only.
+- **Windows and Linux.** The checked-in host files (`.claude/settings.json`, `.mcp.json`, `.githooks/post-merge`) resolve the binary on both, so a team on mixed systems shares them. `loomux init` (its binary step included) and `loomux upgrade` work on both; the guard, the hooks and the test suite are tested on Windows and Linux, the coverage rule at the Windows gate. Antigravity, worktree mirrors and `loomux serve` as a background service stay Windows only. Binaries for macOS exist, untested.
 
 > **What’s in a name?**  
 > **Loomux** brings together the **Loom** (the loom that weaves together agent loops, execution threads, code graphs, and team knowledge into a single coherent fabric) and **-ux** (inspired by the Unix philosophy of small, robust, composable OS tooling and a frictionless Developer/Agent Experience).
@@ -45,7 +45,36 @@ You need the [GitHub CLI](https://cli.github.com/), logged in with `gh auth logi
    & "$env:LOCALAPPDATA\loomux\bin\loomux.exe" status
    ```
 
-The full paths are needed because nothing puts the folder on your `PATH`. On Linux or macOS, see [Linux and macOS](docs/en/install.md#linux-and-macos); everything else about installing is in [Installing loomux](docs/en/install.md), the next step is [First-time setup](docs/en/getting-started.md).
+The full paths are needed because nothing puts the folder on your `PATH`. Everything else about installing is in [Installing loomux](docs/en/install.md), the next step is [First-time setup](docs/en/getting-started.md).
+
+## Quickstart (Linux)
+
+You need the [GitHub CLI](https://cli.github.com/), logged in with `gh auth login`, and `git`. The binary is called `loomux.exe` on every platform; it lives in `$XDG_STATE_HOME/loomux/bin/`, else `~/.local/state/loomux/bin/`, and the hook entries in `.claude/settings.json` resolve that folder in the shell, so the same files work on Windows.
+
+1. Download the newest stable release for your architecture, check it against `SHA256SUMS` and install it:
+
+   ```sh
+   (
+     set -e
+     bin="${XDG_STATE_HOME:-$HOME/.local/state}/loomux/bin"
+     mkdir -p "$bin" && cd "$bin"
+     case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64 | arm64) arch=arm64 ;; *) echo "no release binary for $(uname -m)" >&2; exit 1 ;; esac
+     gh release download --repo xidus90/loomux --pattern "loomux_*_linux_$arch" --pattern SHA256SUMS --clobber
+     f=$(ls loomux_*_linux_"$arch" | head -n 1)
+     grep -F "$f" SHA256SUMS | sha256sum --check -
+     chmod +x "$f" && mv -f "$f" loomux.exe && rm SHA256SUMS
+   )
+   ```
+
+2. In your own project (`cd <project>`), set it up. `init` shows every change as a diff and writes only what you confirm with `y`:
+
+   ```sh
+   "${XDG_STATE_HOME:-$HOME/.local/state}/loomux/bin/loomux.exe" init
+   ```
+
+3. Check the setup with the same path and `status`. `loomux doctor` is its alias and reports `[!!]` for a hook entry whose binary is missing or not executable.
+
+The next step is [First-time setup](docs/en/getting-started.md); [Linux and macOS](docs/en/install.md#linux-and-macos) says what differs there.
 
 ---
 
@@ -94,7 +123,7 @@ flowchart TD
 | **Flows** | Flows as data: a graph of nodes in TOML, run, paused at a gate for a human's answer, resumed and replayed from a journal (`flow run\|resume\|replay\|show\|list`). Gate and exit nodes run today; agent nodes are on the [roadmap](#roadmap). | [Flows](docs/en/flows.md) |
 | **Compatibility matrix** | `loomux dev compat matrix\|run\|scout` runs every supported combination of Godot, Python, Go, .NET, C++, Java, PHP, Rust, Node (TypeScript, Vue, Svelte, HTML and CSS), Bash and SQL (sqlfluff) with its frameworks and tools for real on Linux and Windows (C++ and Bash on Linux only); a `release:major` pull request and any change to the list wait for it, and a weekly job opens an issue for each new upstream version the list lacks, probes alpha, beta and RC versions ahead without blocking anything, and reports listed versions past end of support. | [Supported versions](docs/en/support.md#verified-combinations) |
 | **Worktree mirrors** (Windows only) | `worktree link\|unlink\|remove` put the directories a project names into its linked git worktrees as junctions and take them out again. | [CLI reference §5](docs/en/cli-reference.md#5-worktree-mirroring-loomux-worktree) |
-| **Releases and self-update** (Windows only) | `serve` takes the newest release of the binary's channel (stable or beta) through `gh` daily, checks it against `SHA256SUMS` and swaps the binary; `loomux upgrade` does the same by hand and switches the channel. | [Installing loomux](docs/en/install.md#updates-and-channels) |
+| **Releases and self-update** | `loomux upgrade` takes the newest release of the binary's channel (stable or beta) through `gh`, checks it against `SHA256SUMS`, swaps the binary and switches the channel; `serve` does the same daily (a background service only on Windows), and `init` installs the first binary the same way. | [Installing loomux](docs/en/install.md#updates-and-channels) |
 
 ---
 
@@ -104,7 +133,7 @@ Guides and technical manuals are organized under [`docs/en/`](docs/en/):
 
 | Guide | Description |
 |---|---|
-| 📦 **[Installing loomux](docs/en/install.md)** | Requirements, the Windows quickstart, verifying a download, the machine-wide binary, updates and channels, Linux and macOS, and building from source. |
+| 📦 **[Installing loomux](docs/en/install.md)** | Requirements, the Windows and Linux quickstarts, verifying a download, the machine-wide binary, updates and channels, Linux and macOS, and building from source. |
 | 🚀 **[Getting Started](docs/en/getting-started.md)** | First-time setup: `loomux init`, checking the configuration and the setup, and wiring your agent harness (hooks for Claude Code and Antigravity, MCP for Cursor). |
 | 🧭 **[Supported Languages and Versions](docs/en/support.md)** | Which languages loomux checks, what it runs for each (lint, types, test, coverage, code graph, layer map) and which versions that has been verified against, down to each verified combination of runtime, framework and tool. |
 | ⚙️ **[Configuration Reference](docs/en/configuration.md)** | Complete reference for `.loomux/config.toml` (`[verify]`, `[policy]`, `[modules]`, `[commit]`, `[worktree]`, `[privacy]`, `[model]`, `[agent]`, `[flow]`). |

@@ -840,7 +840,7 @@ Records the commit the session starts on and announces the flow runs waiting for
   - Warns in `hookSpecificOutput.additionalContext` when the binary inside the project is older than its Go sources, `go.mod`, `go.sum` or a file under `flows/` whose path has no element starting with `_` or `.` (a flow's `_test/` does not count).
   - Announces every run under `.loomux/state/runs/` that waits at a gate, at every start, a repeated one on Antigravity included: `run <id> (<flow>, <origin>) is waiting at <gate>: <question>`, then `a human answers it with: <binary> flow resume <id> --answer "your answer"`, where `<binary>` is the path the hook runs from, with forward slashes, in double quotes when it holds a blank or another character a shell reads. A runs folder that cannot be listed is named on `stderr` (`.loomux/state/runs cannot be read as a folder of runs: …`), and so is a journal or marker that does not read, which hides only its own run; when the marker says another loomux version wrote the run, the line names both (`run 0001 was written by loomux 0.0.0-dev, this is …`). See [Flows](flows.md#6-gates-are-a-humans).
   - Names each entry under `.loomux/flows/` that carries a bundled flow's name while `[flow] overrides` does not name it: `.loomux/flows/<name> is ignored: [flow] overrides does not name it`. A `.loomux/flows` that cannot be listed gets `.loomux/flows cannot be read as a folder of flows: …`, the words `loomux flow` warns with.
-  - Also reads `<state dir>/update.json` and warns when, on Windows, a pass `serve` ran recorded another binary than `<state dir>/bin/loomux.exe` as its own, or when the last self-update pass failed, whoever ran it.
+  - Also reads `<state dir>/update.json` and warns when a pass `serve` ran recorded another binary than `<state dir>/bin/loomux.exe` as its own, or when the last self-update pass failed, whoever ran it.
   - At the first start of a session, names the lanes in probation of `.loomux/armed.toml` (one context line each) and the report the stop hook last kept for this `HEAD` under the lanes armed now, cut to 40 lines. A file that does not read is one line `loomux: <error>`.
   - Makes no worktree junctions; that is `loomux worktree link`. See [Hooks](hooks.md#8-session-hooks).
 - **Exit Codes**: `0` (Success), `1` (missing or unknown host, no adapter for the host, unreadable payload, failed write).
@@ -884,7 +884,7 @@ loomux status
 - **Output Details**:
   - Project root path, detected stacks, and whether the wiki bundle is active (with its directory).
   - The lanes the post-edit hook runs per active stack: the `edit` profile as `[verify]` and the presets lay it out, each with its origin, and which of their tools are missing from the `PATH`.
-  - The `Stop` entry to wire (`loomux hook stop`, profile `stop`, the wiki bundle as `lint/wiki`), and for each of the six events `PreToolUse`, `PostToolUse`, `SessionStart`, `Stop`, `SubagentStart` and `SubagentStop` whether `.claude/settings.json` calls its `loomux hook` (`[OK]`) or not (`[INFO]`). An entry of another tool in that file is not reported.
+  - The `Stop` entry to wire (`loomux hook stop`, profile `stop`, the wiki bundle as `lint/wiki`), and for each of the six events `PreToolUse`, `PostToolUse`, `SessionStart`, `Stop`, `SubagentStart` and `SubagentStop` whether `.claude/settings.json` calls its `loomux hook` (`[OK]`) or not (`[INFO]`). An entry that calls a `loomux.exe` is also held against the disk: the program is resolved on this machine the way `init` places it (the installed binary under the state directory, or the checkout's copy under `dev/`), and when that file is missing, or on Linux not executable, the line reads `[!!] <event>: the entry calls <path>, which is missing; run loomux init` (`not executable` instead of `missing` for a file without the execute bit); an entry still in the older form `"${LOCALAPPDATA}/loomux/…"` is `[!!]` away from Windows (`which is Windows-only and reaches nothing here`), where it reaches nothing. The report still exits 0. An entry of another tool in that file is not reported.
   - A section "Lane Probation" when the project has `.loomux/armed.toml`: each lane as `[ARMED]` or `[PROBATION]`, an entry no lane answers to as `[ORPHAN]`, a `[WARN]` for a pre-commit hook that does not arm lanes and one when there is no pre-commit hook at all (both with the hint to call `loomux check precommit --arm` there, or arm by hand with `loomux gate arm`), and a `[WARN]` when git ignores the file. A file that does not read is one `[WARN]` with its reason. Without the file the section is absent.
 - **Exit Codes**: `0` (the report was printed, also when it names a configuration error), `1` (an unknown flag).
 
@@ -1221,7 +1221,7 @@ Has `yt-dlp` write a video's subtitles into a fresh temporary directory and file
 
 - **The call**: `yt-dlp --ignore-config --no-playlist --no-progress --skip-download --write-subs --write-auto-subs --sub-langs de,en --sub-format json3 --write-info-json --ignore-errors -o v <url>`, at most 10 minutes. `--ignore-config` keeps a user configuration from changing name or place, `--no-playlist` fetches only the video of an address with `&list=`, `--ignore-errors` keeps a failing track (a 429 on an auto-translated one) from ending yt-dlp before it writes the info JSON. The exit code of yt-dlp decides nothing; what it wrote does.
 - **The track**: manual subtitles before automatic ones, `de` before `en` within each; within a language yt-dlp picks the track. A video without one ends with `<url>: no subtitle track to fetch, and this system does no ASR`.
-- **The file**: `<title> (<id>).txt` for an address with a YouTube id, else `<title>.txt`; the title loses what Windows forbids in a name and every control character and is cut to 150 characters, `video` when nothing is left. The inbox is created when missing; a file of the same name is replaced.
+- **The file**: `<title> (<id>).txt` for an address with a YouTube id, else `<title>.txt`; the title loses what Windows forbids in a name and every control character and is cut to 150 characters, `video` when nothing is left; the whole name, id and `.txt` included, is then cut to at most 255 bytes (the limit of a name on Linux; Windows allows 255 UTF-16 units, which is looser), at a character boundary, so a title of multi-byte characters ends sooner than its 150 characters. The inbox is created when missing; a file of the same name is replaced.
 - **Refused**: a URL that begins with `-` (yt-dlp would read it as an option, `--` or not: `loomux fetch: a URL does not begin with '-': <url>`, exit `2`); a URL that names only a playlist on `youtube.com`, `www.`, `m.` or `music.youtube.com` (the playlist page `/playlist`, or `/watch` with `list=` but no `v=`, which yt-dlp sends to the playlist page), since `--no-playlist` does not narrow it to one video (`loomux fetch: a URL that names only a playlist is not fetched, give the URL of one video: <url>`, exit `2`; a watch URL with `&list=` is taken); no URL or more than one (exit `2`); a scope the registry does not know, a workspace that declares no `[area]` (`… fetch files only into a brain area`), an area that declares no inbox, a read-only area (exit `1`, `error: …`).
 - **Not refused, though yt-dlp reads them as a playlist too**: a bare playlist ID (`PL…`); another `youtube.com` path with `list=` but no `v=` (such as `/embed/videoseries?list=…`); the same pages on another subdomain of `youtube.com` or on `youtubekids.com`. yt-dlp then walks every entry of the playlist; pass the URL of one video instead.
 - **Output**: the path of the file written on `stdout`; `error: <reason>` on `stderr`.
@@ -1230,7 +1230,7 @@ Has `yt-dlp` write a video's subtitles into a fresh temporary directory and file
 ### The post-merge hook: `loomux merge-hook install|status|remove|record`
 The hook that tells `reconcile` a merge has landed, in every repository of an area whose manifest says `[maintenance] on_merge = true`. It is `merge-hook` and not `hook`, since `hook` is the namespace of the host hooks; a recorded case corpus (`testdata/cases/4a2`, 14 cases, eleven without a difference) holds it to the reference. `loomux init` runs `merge-hook install` as its part `merge-hook` (off in a checkout of loomux, whose hook directory is the tracked `.githooks`).
 
-- **The hook bakes nothing in**: the file is the same text everywhere, a short `sh` that runs `"${LOCALAPPDATA}/loomux/bin/loomux.exe" merge-hook record` and discards its output. Which repository and branch count is decided at merge time from the registry, so nothing in the file can go stale. It lands where git looks for hooks, `core.hooksPath` included. The installations are remembered in `maintenance/hooks.tsv` under `LOOMUX_STATE_DIR` (three fields, `scope`, `repo`, `hook`; a line of the reference with more is read by its first three).
+- **The hook bakes nothing in**: the file is the same text everywhere, a short `sh` that runs `"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/bin/loomux.exe" merge-hook record` and discards its output; the shell resolves the state directory, so the hook of one checked-in file works on Windows and Linux. A hook of an earlier text (`"${LOCALAPPDATA}/loomux/…"`, or the reference's marker) is replaced by `install`, and `init` plans it again while the file does not carry the current text. Which repository and branch count is decided at merge time from the registry, so nothing in the file can go stale. It lands where git looks for hooks, `core.hooksPath` included. The installations are remembered in `maintenance/hooks.tsv` under `LOOMUX_STATE_DIR` (three fields, `scope`, `repo`, `hook`; a line of the reference with more is read by its first three).
 - **`install`** writes the hook into each consenting repository and remembers it; a file with the reference's marker `# brain post-merge hook` is the same hook's predecessor and is replaced. A foreign `post-merge` is `refused` and left alone.
 - **`status`** names each repository's state: `installed`, `missing` (remembered, file gone), `moved` (remembered, the file stands, but `core.hooksPath` changed and git looks elsewhere; `install` writes it where git looks now), `not installed` (with `: another hook` after the path when a file of someone else's stands there), `unrecorded` (the file is ours, the record is lost), `orphaned` (remembered for an area that no longer consents or a repository that moved) and `refused`; every command says `no repository` for a consenting area whose path lies in none.
 - **`remove`** takes back every hook of ours it remembers, an unrecorded one included; one somebody replaced with their own is `refused` and its record kept.
@@ -1294,7 +1294,8 @@ loopback listeners, one for `local` and one for `cloud`, each with its own
 random token. A caller holding the cloud token cannot reach the local view at
 all. Everything the service writes — `serve.json`, `serve.lock` and
 `logs/serve.log` — lives under the state directory (`LOOMUX_STATE_DIR`, by
-default `%LOCALAPPDATA%\loomux`), never under a hard-wired path.
+default `%LOCALAPPDATA%\loomux` on Windows, `$XDG_STATE_HOME/loomux` or
+`~/.local/state/loomux` on Linux), never under a hard-wired path.
 
 ### `loomux serve [--foreground]`
 Starts the long-lived localhost MCP service. Without `--foreground` the start is
@@ -1516,8 +1517,9 @@ anywhere else is never touched.
    betas and stable releases, without it stable releases only. A binary of the
    count before 1.0.0 without the marker takes the releases of that count and
    the stable ones, never a new beta.
-2. Downloads the Windows asset and `SHA256SUMS` through `gh release
-   download`, checks the checksum and the new binary's `--version`.
+2. Downloads the asset of this platform (`loomux_<version>_windows_<arch>.exe`,
+   `loomux_<version>_linux_<arch>`) and `SHA256SUMS` through `gh release
+   download`, makes it executable, checks the checksum and the new binary's `--version`.
 3. Stamps the file with the current time and swaps it in; the old one goes to
    `loomux.old.exe` or the first free numbered slot. The next bridge replaces
    the running `serve`.
@@ -1552,7 +1554,7 @@ so the record of `serve`'s last pass stays for session start to read.
 |---|---|
 | 0 | `already current (vX)` or `updated to vX` |
 | 1 | the pass failed, or another pass is running |
-| 2 | skipped: not on Windows, or not the machine-wide binary (a development build included); or an unrecognized argument, two flags at once, or a version that is none |
+| 2 | skipped: not the machine-wide binary (a development build included); or an unrecognized argument, two flags at once, or a version that is none |
 
 ### `loomux mcp [--channel local|cloud] [--root <dir>]`
 The stdio bridge an MCP host starts. It offers the twelve tools itself — the
@@ -1674,12 +1676,23 @@ only when the user scope (`~/.claude.json`) names no server `loomux`, and
 keeps every other server of an existing file:
 
 ```json
-{ "mcpServers": { "loomux": { "command": "${LOCALAPPDATA}/loomux/bin/loomux.exe", "args": ["mcp", "--channel", "local"] } } }
+{ "mcpServers": { "loomux": { "command": "git", "args": ["-c", "alias.loomux-run=!f(){ cd \"./$GIT_PREFIX\" || exit; unset GIT_DIR GIT_PREFIX GIT_CONFIG_PARAMETERS; d=$LOCALAPPDATA; [ -n \"$d\" ] || d=$XDG_STATE_HOME; [ -n \"$d\" ] || d=$HOME/.local/state; exec \"$d/loomux/bin/loomux.exe\" \"$@\"; }; f", "loomux-run", "mcp", "--channel", "local"] } } }
 ```
 
 It calls the machine-wide binary by its fixed place, not `loomux` on the
-`PATH`. That Claude Code resolves `${LOCALAPPDATA}` there is not yet
-measured; until it is, a host can still name `loomux` on the `PATH` by hand.
+`PATH`, through `git` with an inline alias that resolves the state directory
+the way the hook entries do (`LOCALAPPDATA`, else `XDG_STATE_HOME`, else
+`~/.local/state`, with `loomux/bin/loomux.exe` below). Claude Code starts an
+MCP server without a shell and does not nest `${…}` (measured with 2.1.332:
+`${NOPE_X:-${HOME}/zz}` becomes `${NOPE_X}/zz}`), so the lookup runs in the
+`sh` that `git` brings, on Windows too, and the alias writes `$VAR` without the
+braces Claude Code would touch. `git` runs an alias at the top of the work tree, so
+the alias steps back into the directory Claude Code started the server in (the
+server finds its project from there) and drops the variables git set. The same
+file therefore works on Windows and
+Linux. `init` replaces the form earlier versions wrote
+(`"command": "${LOCALAPPDATA}/loomux/bin/loomux.exe"`); a host can still name
+`loomux` on the `PATH` by hand.
 
 ---
 
@@ -1698,8 +1711,7 @@ Mutates the Go decisions of each package and reports which mutants its test suit
 ### `loomux dev swap-binary [--dir <dir>] [--root <path>]`
 Atomically replaces the running `loomux.exe` binary with `loomux.new.exe` (solving Windows file-locking constraints). The one it replaces is kept as `loomux.old.exe`, or as the first free `loomux.old.<n>.exe` beside it when a process started from an earlier swap -- a `loomux serve` or a bridge -- still holds that name; every slot whose process has ended is removed on the next swap, so at most 16 generations are kept. Two cases still fail, and both leave the binaries where they were: all 16 slots held at once, and a `loomux.exe` that something holds so that it cannot be renamed at all -- a running `loomux.exe` is not that holder, since Windows keeps a running image renamable.
 
-After the swap the new binary is copied — as a new file, not moved — to `%LOCALAPPDATA%\loomux\dev\<folder>\loomux.exe` and swapped in there the same way; `<folder>` is the last part of the checkout's path, so a worktree's own commits fill a place of their own. The checkout's hooks run the copy of the folder Claude Code passes as `CLAUDE_PROJECT_DIR`, and for a session in a worktree that is the main checkout, so such a session runs the main checkout's copy, as it ran its `bin/loomux.exe` before: a binary inside the checkout inherits an integrity label set on the checkout, and one running at Low may write only where the folder is Low as well. Two checkouts with the same folder name share the place, and the one swapped last wins. Without `LOCALAPPDATA` only `--dir` is swapped.
-
+After the swap the new binary is copied — as a new file, not moved — to `<state>/dev/<folder>/loomux.exe` (`%LOCALAPPDATA%\loomux\dev\<folder>\loomux.exe` on Windows, `$XDG_STATE_HOME/loomux/dev/<folder>/loomux.exe`, else `~/.local/state/loomux/dev/<folder>/loomux.exe`, on Linux; never moved by `LOOMUX_STATE_DIR`, like the entries that call it) and swapped in there the same way; `<folder>` is the last part of the checkout's path, so a worktree's own commits fill a place of their own. The checkout's hooks run the copy of the folder Claude Code passes as `CLAUDE_PROJECT_DIR`, and for a session in a worktree that is the main checkout, so such a session runs the main checkout's copy, as it ran its `bin/loomux.exe` before: a binary inside the checkout inherits an integrity label set on the checkout, and one running at Low may write only where the folder is Low as well. Two checkouts with the same folder name share the place, and the one swapped last wins.
 - **Flags**:
   - `--dir <dir>` — directory holding `loomux.new.exe` (default `bin`).
   - `--root <path>` — checkout whose folder name places the copy (default `.`).
@@ -1769,7 +1781,7 @@ Sets two `dev bench hooks` reports side by side: the earlier run (`--before`) ag
 - **Exit codes**: `0` after a comparison; `2` for an unknown flag, an extra argument, a missing `--before` or `--after` or an unknown language; `1` when a report cannot be read or decoded, has another schema, names a case twice, or when a report file exists or cannot be written.
 
 #### `loomux dev bench cases [--settings <file>] --root <dir> --file <markdown> --out <dir> [--extras <file>]`
-Builds the case file that `dev bench hooks` measures from the hooks of a project's Claude `settings.json`, so the inventory of what runs on an edit comes from the project. It makes one case per event with a command that applies to an edit of `--file` (`SessionStart`, `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop`, `Stop`, in that order; the tool events only for a matcher that fits `Edit`), named after the event (`PreToolUse (Edit on README.md)` for the tool events), so that the old and the new configuration give the same names for `dev bench compare`. The commands of one event run together (`par`), a single one alone. `${CLAUDE_PROJECT_DIR}` in a command is replaced by `--root`, which is also the directory the cases run in; any other `${NAME}` is replaced by the environment variable of that name (`${LOCALAPPDATA}` in the hook commands loomux installs). The command does not pass through a shell: only the braced form is expanded, and wherever it stands, also inside single quotes, where a shell would leave it; the line is then cut into arguments at blanks and quotes, and an operator, a redirection or a glob stays the text it is. A variable that is not set is an error naming it (the shell would expand it to nothing and leave a broken path); one set to the empty string expands to it. Nothing is printed; the command writes `cases.json` (indented) and, for each case, a payload file `payload-<event>.json` with the input a host hands that hook (an edit of `--file` for the tool events). Every payload carries `session_id` `loomux-bench` and a `transcript_path` to `<root>/.loomux-bench-no-transcript.jsonl`, a file that does not exist; the subagent events also carry `agent_id` `loomux-bench-agent` and `agent_type` `general-purpose`. The hooks that keep state per session refuse a payload without these ids, and measured with them they do their real work, so they may leave state under that session id in the project. `--out` must exist and none of these files may be in it; the files are written all or none, and a write that fails takes back the ones already written.
+Builds the case file that `dev bench hooks` measures from the hooks of a project's Claude `settings.json`, so the inventory of what runs on an edit comes from the project. It makes one case per event with a command that applies to an edit of `--file` (`SessionStart`, `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop`, `Stop`, in that order; the tool events only for a matcher that fits `Edit`), named after the event (`PreToolUse (Edit on README.md)` for the tool events), so that the old and the new configuration give the same names for `dev bench compare`. The commands of one event run together (`par`), a single one alone. `${CLAUDE_PROJECT_DIR}` in a command is replaced by `--root`, which is also the directory the cases run in; any other `${NAME}` is replaced by the environment variable of that name. The command does not pass through a shell: only the plain braced form is expanded (`$NAME` and `${NAME:-default}` stay as they stand, so the program path `"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/bin/loomux.exe"` of the hook commands loomux installs is not resolved; name the binary in `cases.json` by hand), and wherever it stands, also inside single quotes, where a shell would leave it; the line is then cut into arguments at blanks and quotes, and an operator, a redirection or a glob stays the text it is. A variable that is not set is an error naming it (the shell would expand it to nothing and leave a broken path); one set to the empty string expands to it. Nothing is printed; the command writes `cases.json` (indented) and, for each case, a payload file `payload-<event>.json` with the input a host hands that hook (an edit of `--file` for the tool events). Every payload carries `session_id` `loomux-bench` and a `transcript_path` to `<root>/.loomux-bench-no-transcript.jsonl`, a file that does not exist; the subagent events also carry `agent_id` `loomux-bench-agent` and `agent_type` `general-purpose`. The hooks that keep state per session refuse a payload without these ids, and measured with them they do their real work, so they may leave state under that session id in the project. `--out` must exist and none of these files may be in it; the files are written all or none, and a write that fails takes back the ones already written.
 
 `--extras` names a JSON file of further cases (the same shape as `cases.json`), for a target without a `settings.json` or with measurements beyond its hooks. In the text of that file `{{ROOT}}` is replaced by `--root` and `{{OUT}}` by `--out` (absolute, without a trailing slash, in slash form) before it is parsed, both as they stand inside a JSON string, so a path with a backslash does not break the file. The extra cases follow the ones of the settings; a case name that occurs twice, between the two or within the extras, is an error. `--settings` may be left out when `--extras` is given; then `cases.json` holds only the extra cases and no payload file is written.
 
@@ -1854,7 +1866,8 @@ loomux config llm [on|off] [--root DIR]
   - `--root <dir>` — the project; found upwards from the working directory
     when empty.
   - `--global` — the machine-wide `config.toml` in the state directory
-    instead (`LOOMUX_STATE_DIR`, by default `%LOCALAPPDATA%\loomux`). Its
+    instead (`LOOMUX_STATE_DIR`, by default `%LOCALAPPDATA%\loomux` on
+    Windows, `~/.local/state/loomux` on Linux). Its
     keys are the local model's: `model.enabled` (default `false`),
     `model.endpoint` (default `http://127.0.0.1:11434`, loopback only),
     `model.name` (the Ollama model), `model.temperature` (a number from 0
@@ -2083,7 +2096,7 @@ blanks joined by `-`, and `project/root` where the name leaves nothing.
 
 | Module | Part | What it does | Default |
 |---|---|---|---|
-| base | `binary` | the loomux binary the entries call: `binary-install` puts the newest release at `${LOCALAPPDATA}/loomux/bin/loomux.exe` (through `gh`, checked against `SHA256SUMS` and its `--version`); an `init` run from a beta binary takes the newest release of either kind and sets the beta marker, and `loomux upgrade --stable` takes the machine back to stable releases; in a checkout of loomux `binary-build` builds `bin/loomux.exe` | on |
+| base | `binary` | the loomux binary the entries call: `binary-install` puts the newest release at `<state>/bin/loomux.exe` (`%LOCALAPPDATA%\loomux` on Windows, `$XDG_STATE_HOME/loomux`, else `~/.local/state/loomux`, on Linux; through `gh`, checked against `SHA256SUMS` and its `--version`); an `init` run from a beta binary takes the newest release of either kind and sets the beta marker, and `loomux upgrade --stable` takes the machine back to stable releases; in a checkout of loomux `binary-build` builds `bin/loomux.exe` | on |
 | base | `config` | `.loomux/config.toml`: `[modules]` where a module is off, `[commit] language` where it is not `en`, and the policy rules of the detected stacks still missing; `[verify]` is left to the presets. The text must pass the configuration's own readers. With it an empty `.loomux/armed.toml`, only where before the run there was neither it, nor a configuration, nor a pre-commit hook of loomux (see below) | on |
 | base | `gitignore` | `.gitignore`: `/.loomux/state/` | on |
 | base | `agents-md` | `AGENTS.md`, only when the project has none | on, off in a checkout |
@@ -2094,7 +2107,7 @@ blanks joined by `-`, and `project/root` where the name leaves nothing.
 | hooks | `verify-skill` | the skill `verify-until-green` | on, off in a checkout |
 | hooks | `workspace` | only while the brain module is off: `workspace-add` writes a registry entry with the scope, `path` and `workspace = true` and no `wiki`, under the registry lock as `area add` does; nothing in `.loomux/config.toml`, no wiki, no routing rule, no merge hook. The brain readers skip such an entry while the project declares no `[area]`. Without an entry the write barrier refuses every write in the project. A scope another path already holds stops the run with exit 1; the action runs before every file, next to `area-add`, so a refused registration leaves nothing written. With the hooks module on and the brain off, the plan notes `workspace: skipped; the registry has an area at this root already` for a registered root, chosen or not, and `workspace: skipped by choice; the write barrier opens no tree in this project until a human registers one` when the part is deselected in a fresh project that declares no `[area]` and is not registered | on, off in a checkout or an area already declared or registered |
 | brain | `area` | `loomux area add --scope <scope>`, without `--wiki`, so area add's default wiki applies | on, off in a checkout or an area already declared or registered |
-| brain | `merge-hook` | the post-merge hook of `loomux merge-hook install`, for the areas at this root only: a stale area or a foreign hook elsewhere in the registry does not stop init. Planned only when an area of this machine's registry stands here and the declaration here says `[maintenance] on_merge = true`, or `area` runs in the same run on a project without `.loomux/config.toml` (area add writes the consent only into a new one), and only where `${LOCALAPPDATA}/loomux/bin/loomux.exe`, which the hook calls, is installed or `binary-install` runs, a checkout included; without a line for this root the action fails | on in a repository, off in a checkout |
+| brain | `merge-hook` | the post-merge hook of `loomux merge-hook install`, for the areas at this root only: a stale area or a foreign hook elsewhere in the registry does not stop init. Planned only when an area of this machine's registry stands here and the declaration here says `[maintenance] on_merge = true`, or `area` runs in the same run on a project without `.loomux/config.toml` (area add writes the consent only into a new one), and only where `<state>/bin/loomux.exe`, which the hook calls, is installed or `binary-install` runs, a checkout included; without a line for this root the action fails | on in a repository, off in a checkout |
 | brain | `brain-skills` | the skills `brain-ingest`, `brain-land`, `brain-research`, `brain-review`, `brain-wiki-plan` | on, off in a checkout |
 | brain | `model` | asks Ollama (`GET /api/tags`) for the model `[model] name` of the machine-wide `config.toml` names and, when it is missing, plans `model-pull`: `ollama pull <name>` through `POST /api/pull`, with its progress on stderr and no total time limit; Ctrl+C ends only the download. The one tool `init` installs rather than names; a failure is a note and `init` goes on. When Ollama cannot be reached or the endpoint is off the loopback, the note is all. Only `init` pulls a model, `reconcile` never does | on with `[privacy] mode = "local_only"` in the project or `[model] enabled = true` globally, off otherwise |
 | graph | `graph-build` | `loomux graph build` | on for a known stack, off in a checkout |
@@ -2131,20 +2144,28 @@ nothing to change.
   this run and that hook does not arm, a note names it with the hint to call
   `loomux check precommit --arm` there, or arm by hand with `loomux gate arm`.
 - **Entries call the binary by its place**: Claude Code's entries in a host
-  project call `"${LOCALAPPDATA}/loomux/bin/loomux.exe"`, in a checkout
-  `"${LOCALAPPDATA}/loomux/dev/$(basename "${CLAUDE_PROJECT_DIR}")/loomux.exe"`,
-  the copy `dev swap-binary` places outside it; entries that still call
+  project call
+  `"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/bin/loomux.exe"`,
+  in a checkout
+  `"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/dev/$(basename "${CLAUDE_PROJECT_DIR}")/loomux.exe"`,
+  the copy `dev swap-binary` places outside it. The shell that runs the hook
+  resolves the state directory (Windows always sets `LOCALAPPDATA`, Linux never
+  does), so the checked-in file is the same on both, and `init` rewrites the
+  program path of an entry that still calls `"${LOCALAPPDATA}/loomux/…"`
+  alone, which is empty away from Windows, leaving the arguments and every
+  other hook as they are. Entries that still call
   `"${CLAUDE_PROJECT_DIR}/bin/loomux.exe"` are kept and named to update by
   hand. The git hooks call the same binary, a checkout's as
   `./bin/loomux.exe`. When no binary stands there —
   the part `binary` is off, declined or failed — these entries and git hooks
-  are left out and init says so. Antigravity's entries call the installed
+  are left out and init says so. Antigravity's entries (Windows only, see
+  below) call the installed
   binary in every project through `cmd.exe`, unquoted, as
   `%LOCALAPPDATA%/loomux/bin/loomux.exe`, and like the merge hook they are
   planned only where it is installed or `binary-install` runs (see below).
   `binary-install` fails when `LOOMUX_STATE_DIR` moves the state directory
-  away from `${LOCALAPPDATA}/loomux`, because the entries would call
-  nothing.
+  away from the one the entries resolve (`${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux`),
+  because the entries would call nothing.
 - **Order**: the binary, `area add`, the files, `core.hooksPath`, the merge
   hook, the graph. `area add` writes `[area]`, `[layout]`, `[index]`,
   `[privacy]` and `[maintenance]` only into a configuration that is not there
@@ -2160,7 +2181,9 @@ nothing to change.
   `pre-commit`, `pre-push` or `commit-msg` in `.git/hooks`, init writes only
   the missing hooks there. A hook directory outside the root (a linked
   worktree, a submodule) is left alone with a note.
-- **Antigravity** gets four entries in the group `loomux` of
+- **Antigravity** (on Windows only: agy starts a hook through `cmd.exe`, so
+  on any other system init writes none, says so in its plan and leaves `.agents/hooks.json`
+  alone; the skills still come) gets four entries in the group `loomux` of
   `.agents/hooks.json` — `PreInvocation` running `session-start` (timeout
   20 s), `PreToolUse` on
   `write_to_file|replace_file_content|multi_replace_file_content|write_file|edit_file|run_command`

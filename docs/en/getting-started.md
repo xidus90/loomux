@@ -16,7 +16,7 @@ This command:
 1. Detects the coding agent harnesses in your workspace (`.claude/` → Claude Code, `.agents/hooks.json`, `.agents/skills/` or `GEMINI.md` → Antigravity).
 2. Asks per module (`hooks`, `brain`, `graph`) `all`, `each` or `none`, then the commit language.
 3. Shows every change as a diff — `.loomux/config.toml` (modules, commit language, the policy rules of your stack; verify lanes come from the presets), `.gitignore`, agent hook entries, git hooks, skills — and writes only what you approve.
-4. Puts the newest release at `%LOCALAPPDATA%\loomux\bin\loomux.exe`, which the hook entries call, when none stands there yet (Windows only; see [Installing loomux](install.md)).
+4. Puts the newest release at `<state>/bin/loomux.exe`, which the hook entries call, when none stands there yet: `%LOCALAPPDATA%\loomux\bin\loomux.exe` on Windows, `$XDG_STATE_HOME/loomux/bin/loomux.exe` (else `~/.local/state/loomux/bin/loomux.exe`) on Linux (see [Installing loomux](install.md)).
 
 Every part, flag and exit code is in the [CLI reference](cli-reference.md#11-project-setup-loomux-init).
 
@@ -90,8 +90,10 @@ Detected Stacks: [go]
 
 > [!NOTE]
 > The write barrier opens the trees listed in the global registry
-> (`%LOCALAPPDATA%\loomux\registry.toml`), plus a few other places such as the
-> agents' memory and the session scratchpad. A linked git worktree of a repository
+> (`registry.toml` in the state directory: `%LOCALAPPDATA%\loomux` on Windows,
+> `~/.local/state/loomux` on Linux), plus a few other places such as the
+> agents' memory and the session scratchpad. Without a registry the refusal
+> names `loomux area add`. A linked git worktree of a repository
 > registered with `workspace = true` counts as part of that repository and needs no
 > entry of its own; the barrier recognises the worktree from git's own worktree
 > files, without starting a `git` process for that. A worktree moved without
@@ -104,7 +106,7 @@ Detected Stacks: [go]
 `loomux init` writes the hook entries of the hosts it detects (step 1). This section shows them, and how to connect an MCP client.
 
 ### Claude Code
-`loomux init` writes these entries into `.claude/settings.json`, calling the binary by its path (`"${LOCALAPPDATA}/loomux/bin/loomux.exe"`); they are shown here with `loomux`. `loomux status` names what is missing. The six entries, with the timeouts `init` writes:
+`loomux init` writes these entries into `.claude/settings.json`, calling the binary by its path (`"${LOCALAPPDATA:-${XDG_STATE_HOME:-$HOME/.local/state}}/loomux/bin/loomux.exe"`, which the shell resolves on Windows and on Linux alike, so the file is the same on both); they are shown here with `loomux`. `loomux status` names what is missing, and marks an entry whose binary is missing or not executable with `[!!]`. The six entries, with the timeouts `init` writes:
 ```json
 {
   "hooks": {
@@ -128,7 +130,7 @@ Detected Stacks: [go]
 When Claude Code attempts a `Write`, `Edit` or shell command, the guard checks it against the policy within a budget of **35 ms**. If a rule refuses it, the tool call is blocked with exit code 2 and an explanatory message is displayed in Claude's turn.
 
 ### Google Antigravity
-For Antigravity, hooks are registered in `.agents/hooks.json`:
+For Antigravity, hooks are registered in `.agents/hooks.json` (Windows only: `agy` runs them through `cmd.exe`, so off Windows `loomux init` writes none):
 ```json
 {
   "loomux": {
@@ -157,9 +159,12 @@ Or use the stdio bridge directly in your Cursor MCP configuration:
   }
 }
 ```
-For Claude Code, `loomux init` writes this entry into `.mcp.json` as
-`${LOCALAPPDATA}/loomux/bin/loomux.exe`, which Claude Code expands; for another
-client, give the path in the form that client reads.
+For Claude Code, `loomux init` writes this entry into `.mcp.json` as a call of
+`git` with an inline alias that resolves the state directory and runs
+`<state>/bin/loomux.exe`: Claude Code starts an MCP server without a shell and
+does not nest `${…}`, so the lookup runs in the `sh` of `git`, and the same file
+works on Windows and Linux. For another client, give the path in the form that
+client reads.
 
 ---
 
@@ -178,7 +183,7 @@ listed in
 [Where Things Live](configuration.md#4-where-things-live).
 
 ### The registry entry
-`%LOCALAPPDATA%\loomux\registry.toml`, one `[[area]]` table per area:
+`registry.toml` in the state directory (`%LOCALAPPDATA%\loomux` on Windows, `~/.local/state/loomux` on Linux), one `[[area]]` table per area:
 
 ```toml
 [[area]]

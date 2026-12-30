@@ -50,8 +50,11 @@ für loomux als Ganzes eigene Regeln; auch sie belegt keine Nutzerdoku:
   Freigabe in einer Liste.
 - **Harter Schnitt:** neues Konfigformat, keine Rückwärtskompatibilität zur
   Laufzeit.
-- **Windows zuerst.** POSIX baut; Worktree-Spiegel und Job Objects sind
-  Windows-only und per Build-Tag getrennt.
+- **Windows und Linux.** Beide werden getestet (die Abdeckungsregel läuft am
+  Windows-Tor, die Testsuite zusätzlich unter Linux), und die eingecheckten
+  Host-Dateien gelten auf beiden. Worktree-Spiegel, Job Objects, Antigravity
+  und `loomux serve` als Hintergrunddienst sind Windows-only; macOS baut,
+  ist aber nicht zugesagt.
 - **Startzeit-Regel:** Kein `init()` und keine Paketvariable parst
   eingebettete Daten; geladen wird beim ersten Gebrauch, weil jedes
   importierte Paket bei jedem Hook-Aufruf mitläuft.

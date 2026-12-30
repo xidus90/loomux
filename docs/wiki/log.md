@@ -54,6 +54,47 @@
   Installationsbefehl. Quelle: `docs/de/configuration.md` (Zustände und
   Urteil), `internal/verify/run.go`, `internal/verify/report.go`.
 
+## 2026-11-27
+
+- 2026-11-27 — `topics/code-graph.md`: der Widerspruch „kein `upgrade`-Befehl“
+  gegen `loomux upgrade` steht jetzt als Konfliktkasten an der Stelle selbst
+  (`open_conflicts: 1`); beide Stände bleiben, die Entscheidung ist offen.
+  Quelle: `docs/de/cli-reference.md`.
+- 2026-11-27 — `topics/schreibschranke.md` und
+  `topics/datenschutz-und-kanaele.md` neu gepinnt; der Text zum Scratchpad
+  (ein Basisordner, der ein Link ist oder einem anderen Nutzer gehört, zählt
+  nicht) widerspricht keiner der Seiten. Quelle: `docs/de/configuration.md`.
+
+## 2026-11-26
+
+- 2026-11-26 — `topics/datenmodell-und-bereiche.md`: das Zustandsverzeichnis
+  nennt die Vorgabe je System (`%LOCALAPPDATA%\loomux`, unter Linux
+  `$XDG_STATE_HOME/loomux`, sonst `~/.local/state/loomux`); neuer Absatz zu
+  `bin/loomux.exe`, `dev/<ordner>/` und den Hook-Einträgen, die das Verzeichnis
+  in der Shell auflösen und `LOOMUX_STATE_DIR` ignorieren. Quellen:
+  `docs/de/install.md`, `docs/de/hooks.md`, `docs/de/cli-reference.md`,
+  `internal/config/registry.go`.
+- 2026-11-26 — `topics/schreibschranke.md`: das Scratchpad nennt
+  `<temp>/claude-<uid>/…` unter Linux, die Registry-Stufe `loomux area add` in
+  der Ablehnung bei fehlender Registry. Quellen: `docs/de/configuration.md`,
+  `internal/brain/guard`.
+- 2026-11-26 — `topics/architektur-grundsaetze.md`: „Windows zuerst“ heißt
+  „Windows und Linux“; Windows-only bleiben Worktree-Spiegel, Job Objects,
+  Antigravity und `serve` als Hintergrunddienst. Quelle: `docs/de/install.md`.
+- 2026-11-26 — `topics/brain-maintenance.md`: der post-merge-Hook ruft das
+  Binary über den Shell-Ausdruck der Hook-Einträge. Quelle:
+  `docs/de/cli-reference.md` (`loomux merge-hook`).
+- 2026-11-26 — Quellen neu gepinnt (`loomux wiki repin`):
+  `docs/de/cli-reference.md`, `docs/de/configuration.md`,
+  `docs/de/getting-started.md` und `docs/de/hooks.md` (Linux, Statusverzeichnis
+  in den Host-Einträgen). Die zitierenden Seiten gegen den neuen Text gelesen:
+  `entities/brain-daemon.md`, `entities/okf.md`, `entities/qmd.md`,
+  `topics/datenschutz-und-kanaele.md`, `topics/scheiben-und-abnahme.md`,
+  `topics/suche-und-profile.md` und `topics/wiki-schicht.md` bleiben
+  unverändert; `topics/code-graph.md` sagt „kein `upgrade`-Befehl“, was
+  `loomux upgrade` schon vor diesem Stand widersprach (offen, nicht
+  überschrieben); die Pins der Synthesen folgen ohne Textänderung.
+
 ## 2026-11-18
 
 - 2026-11-18 — `topics/code-graph.md`: der Godot-Absatz nennt die
