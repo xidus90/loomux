@@ -303,7 +303,11 @@ func TestTheTitleBecomesAUsableName(t *testing.T) {
 		{"x", "https://vimeo.com/123", "x.txt"},
 		// Only what Windows refuses goes: "=" stays, "<" and ">" do not.
 		{"a=b <c>", "https://vimeo.com/123", "a=b c.txt"},
-		{strings.Repeat("\U000000e4", 300), "https://vimeo.com/1", strings.Repeat("\U000000e4", 150) + ".txt"},
+		// 255 bytes is the limit of the whole name, extension and id suffix
+		// included, cut at a character boundary.
+		{strings.Repeat("\U000000e4", 300), "https://vimeo.com/1", strings.Repeat("\U000000e4", 125) + ".txt"},
+		{strings.Repeat("\U000000e4", 300), "https://www.youtube.com/watch?v=mHSOsy_usAg", strings.Repeat("\U000000e4", 118) + " (mHSOsy_usAg).txt"},
+		{strings.Repeat("x", 300), "https://vimeo.com/1", strings.Repeat("x", 150) + ".txt"},
 	} {
 		path, err := ToInbox(Subtitles{Title: c.title, Fragments: one}, c.url, inbox)
 		if err != nil || filepath.Base(path) != c.want {

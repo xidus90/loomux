@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/xidus90/loomux/internal/brain/pytext"
 )
 
 // replaceTries and replacePause are replace_text's defaults
@@ -16,6 +18,11 @@ const (
 	replaceTries = 5
 	replacePause = 20 * time.Millisecond
 )
+
+// maxTemporaryBase is how much of the target's name its temporary keeps:
+// names are limited to 255 bytes, and the temporary adds a dot, up to ten
+// digits and ".tmp".
+const maxTemporaryBase = 255 - len(".*.tmp") - 9
 
 // ReplaceText writes text alongside and then swaps it in.
 //
@@ -41,7 +48,7 @@ func ReplaceText(path, text string) error {
 func writeTemporary(path, text string) (string, error) {
 	// A name of its own per writer, not the PID: two writers of one process
 	// would otherwise meet on the same temporary file.
-	temporary, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	temporary, err := os.CreateTemp(filepath.Dir(path), pytext.FirstBytes(filepath.Base(path), maxTemporaryBase)+".*.tmp")
 	if err != nil {
 		return "", err
 	}

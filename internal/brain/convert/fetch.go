@@ -21,13 +21,14 @@ import (
 // downloads on a slow line.
 const fetchTimeout = 10 * time.Minute
 
-// maxStem keeps a title from an arbitrary portal below Windows' 255
-// characters, with room for the id and the extension (fetch.py:74-78). It
-// counts code points, as the reference does, where Windows counts UTF-16
-// units and Linux 255 bytes: 150 characters outside the BMP, or 150 x `ä`
-// on Linux, would still be too long. Not measured; like the reference, the
-// bound is made for Windows.
-const maxStem = 150
+// maxStem keeps a title from an arbitrary portal short (fetch.py:74-78); it
+// counts code points, as the reference does. maxName is the real limit: Linux
+// allows 255 bytes in a name and Windows 255 UTF-16 units, and 255 bytes is
+// the tighter of the two.
+const (
+	maxStem = 150
+	maxName = 255
+)
 
 var watchID = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`(?:v=|youtu\.be/|shorts/|live/)([0-9A-Za-z_-]{11})`)
@@ -233,14 +234,16 @@ func mark(milliseconds int64) string {
 // ToInbox files the fragments in bracket form, the form a person writes by
 // hand, under the video's title.
 func ToInbox(subs Subtitles, url, inbox string) (string, error) {
+	suffix := ".txt"
+	if m := watchID().FindStringSubmatch(url); m != nil {
+		suffix = " (" + m[1] + ")" + suffix
+	}
 	stem := pytext.Strip(pytext.FirstRunes(pytext.Strip(unsafeName().ReplaceAllString(subs.Title, "")), maxStem))
+	stem = pytext.Strip(pytext.FirstBytes(stem, maxName-len(suffix)))
 	if stem == "" {
 		stem = "video"
 	}
-	name := stem + ".txt"
-	if m := watchID().FindStringSubmatch(url); m != nil {
-		name = fmt.Sprintf("%s (%s).txt", stem, m[1])
-	}
+	name := stem + suffix
 	lines := make([]string, len(subs.Fragments))
 	for i, f := range subs.Fragments {
 		lines[i] = "[" + f.Mark + "] " + f.Text
